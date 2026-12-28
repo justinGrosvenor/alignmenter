@@ -260,3 +260,18 @@ def test_explicit_silence_is_evidence_and_cannot_contain_text(tmp_path):
     with pytest.raises(ValueError, match="silence"):
         evaluate(tmp_path, rows, judge)
     assert len(judge.calls) == 1
+
+
+def test_perfect_subset_cannot_mask_a_missing_pair_or_empty_denominator(tmp_path):
+    rows = [row(0, "user", "q"), row(1, "assistant", "ok")]
+    other = [row(0, "user", "q", "other"), row(1, "assistant", "ok", "other")]
+    baseline = evaluate(tmp_path / "base", rows + other, Judge())
+    candidate = evaluate(tmp_path / "candidate", rows, Judge())
+    comparison = compare_saved(baseline, candidate)
+    assert evaluation_summary(candidate)["coverage"] == 1
+    assert comparison["metrics"]["evaluation.met_rate"]["candidate"] == 1
+    assert comparison["pair_coverage"] == 0.5 and comparison["decision"] == "inconclusive"
+    empty = evaluate(tmp_path / "empty", [], Judge())
+    assert evaluation_summary(empty)["coverage"] is None
+    assert compare_saved(empty, empty)["pair_coverage"] is None
+    assert compare_saved(empty, empty)["decision"] == "inconclusive"
