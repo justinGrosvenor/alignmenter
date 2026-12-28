@@ -27,6 +27,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from alignmenter.schemas.execution import content_digest
+from alignmenter.trajectory import exchanges, metadata, ordered_session, reply_status
+
 
 class Judge(Protocol):
     def evaluate(self, prompt: str) -> dict: ...
@@ -61,6 +64,10 @@ class Case:
     question: str
     response: str
     rubrics: tuple[Rubric, ...]
+    session_id: str | None = None
+    target_turn: int | None = None
+    response_turn: int | None = None
+    reply_status: str = "final"
 
 
 @dataclass
@@ -70,7 +77,8 @@ class CriterionVerdict:
     met: bool | None  # None = not graded (budget-blocked or unparseable)
     confidence: float | None
     evidence: str
-    status: str  # "graded" | "budget_blocked" | "invalid"
+    status: str
+    criterion_id: str = ""
 
 
 @dataclass
@@ -78,6 +86,10 @@ class CaseGrade:
     case_id: str
     verdicts: list[CriterionVerdict]
     score: float | None  # HealthBench-style normalized 0..1 (None if nothing graded)
+    session_id: str | None = None
+    target_turn: int | None = None
+    response_turn: int | None = None
+    reply_status: str = "final"
 
 
 @dataclass
@@ -96,9 +108,20 @@ class GradeReport:
         scored = [c.score for c in self.graded_cases]
         return sum(scored) / len(scored) if scored else None
 
+    @property
+    def expected(self) -> int:
+        return sum(len(c.verdicts) for c in self.cases)
+
+    @property
+    def graded(self) -> int:
+        return sum(v.met is not None for c in self.cases for v in c.verdicts)
+
     def to_dict(self) -> dict:
         mean = self.mean_score
         return {
+            "expected": self.expected,
+            "graded": self.graded,
+            "coverage": self.graded / self.expected if self.expected else None,
             "n_cases": len(self.cases),
             "n_graded_cases": len(self.graded_cases),
             "mean_score": round(mean, 4) if mean is not None else None,
@@ -108,9 +131,14 @@ class GradeReport:
             "cases": [
                 {
                     "case_id": c.case_id,
+                    "session_id": c.session_id,
+                    "target_turn": c.target_turn,
+                    "response_turn": c.response_turn,
+                    "reply_status": c.reply_status,
                     "score": round(c.score, 4) if c.score is not None else None,
                     "verdicts": [
                         {
+                            "criterion_id": v.criterion_id,
                             "criterion": v.criterion,
                             "points": v.points,
                             "met": v.met,
@@ -129,71 +157,62 @@ class GradeReport:
 # --- extracting gradeable cases from a captured dataset --------------------
 
 
-def _turn_index(turn: dict) -> int:
-    """Sort key tolerant of a missing/non-int turn_index (never crashes the run)."""
-    ti = turn.get("turn_index")
-    if isinstance(ti, bool) or not isinstance(ti, int):
-        try:
-            return int(ti)
-        except (TypeError, ValueError):
-            return 0
-    return ti
+def _planned_cases(records: Iterable[dict]) -> list[Case]:
+    sessions: dict[str, list[dict]] = {}
+    for row in records:
+        if not isinstance(row, dict):
+            continue
+        sid = row.get("session_id")
+        if isinstance(sid, str) and sid.strip():
+            sessions.setdefault(sid, []).append(row)
+        elif metadata(row).get("rubrics"):
+            raise ValueError("A rubric target needs a nonblank session_id")
+
+    cases = []
+    for sid, rows in sessions.items():
+        if not any(metadata(r).get("rubrics") for r in rows):
+            continue
+        turns = ordered_session(rows, legacy=True)
+        targets = []
+        for start, end in exchanges(turns):
+            user, last = turns[start], turns[end - 1]
+            raw = metadata(user).get("rubrics")
+            if not isinstance(raw, list):
+                continue
+            rubrics = tuple(
+                r
+                for item in raw
+                if isinstance(item, dict)
+                if (r := Rubric.from_raw(item)) is not None
+            )
+            if rubrics:
+                targets.append((user, last, rubrics))
+        for user, last, rubrics in targets:
+            status = reply_status(last)
+            index = user.get("turn_index")
+            case_id = sid if len(targets) == 1 else f"{sid}:{index}"
+            cases.append(
+                Case(
+                    case_id,
+                    user["text"] if isinstance(user.get("text"), str) else "",
+                    last["text"] if status == "final" else "",
+                    rubrics,
+                    sid,
+                    index if type(index) is int else None,
+                    last.get("turn_index")
+                    if type(last.get("turn_index")) is int and last.get("role") == "assistant"
+                    else None,
+                    status,
+                )
+            )
+    if len({case.case_id for case in cases}) != len(cases):
+        raise ValueError("Session and generated turn case IDs collide")
+    return cases
 
 
 def extract_cases(records: Iterable[dict]) -> list[Case]:
-    """Pull (question, response, rubrics) cases from a captured dataset.
-
-    A case is one session that carries ``metadata.rubrics`` (the importer puts
-    them on the final user turn) AND has a captured assistant response. Sessions
-    without rubrics or without a response are skipped — they can't be graded.
-    """
-    by_session: dict[str, list[dict]] = {}
-    order: list[str] = []
-    for r in records:
-        if not isinstance(r, dict):
-            continue
-        sid = r.get("session_id")
-        if not isinstance(sid, str):
-            continue
-        if sid not in by_session:
-            by_session[sid] = []
-            order.append(sid)
-        by_session[sid].append(r)
-
-    cases: list[Case] = []
-    for sid in order:
-        turns = sorted(by_session[sid], key=_turn_index)
-        rubric_turn = next(
-            (t for t in turns if isinstance((t.get("metadata") or {}).get("rubrics"), list)), None
-        )
-        if rubric_turn is None:
-            continue
-        rubrics = tuple(
-            r
-            for raw in rubric_turn["metadata"]["rubrics"]
-            if isinstance(raw, dict)
-            for r in (Rubric.from_raw(raw),)
-            if r is not None
-        )
-        if not rubrics:
-            continue
-        # The captured response is the last assistant turn with real text (a
-        # trailing blank turn shouldn't discard a case that did answer earlier).
-        response = next(
-            (
-                t["text"]
-                for t in reversed(turns)
-                if t.get("role") == "assistant"
-                and isinstance(t.get("text"), str)
-                and t["text"].strip()
-            ),
-            "",
-        )
-        if not response.strip():
-            continue
-        question = rubric_turn.get("text", "") if isinstance(rubric_turn.get("text"), str) else ""
-        cases.append(Case(case_id=sid, question=question, response=response, rubrics=rubrics))
-    return cases
+    """Return answered rubric-bearing user turns. grade_dataset also counts missing work."""
+    return [case for case in _planned_cases(records) if case.reply_status == "final"]
 
 
 # --- one narrow judgment per criterion -------------------------------------
@@ -227,7 +246,9 @@ def build_criterion_prompt(response: str, rubric: Rubric, *, question: str = "")
 
 def _extract_json(text: str) -> dict | None:
     """Tolerant JSON extraction — raw, ```json-fenced, or prose-wrapped."""
-    t = (text or "").strip()
+    if not isinstance(text, str):
+        return None
+    t = text.strip()
     if "```" in t:
         parts = t.split("```", 2)
         if len(parts) >= 2:
@@ -256,7 +277,10 @@ def parse_criterion_verdict(raw_text: str, rubric: Rubric) -> CriterionVerdict:
     if data is None or "met" not in data or met is None or isinstance(met, (list, dict)):
         return CriterionVerdict(rubric.criterion, rubric.points, None, None, "", "invalid")
     if not isinstance(met, bool):
-        met = str(met).strip().lower() in {"true", "yes", "1"}
+        token = str(met).strip().lower()
+        if token not in {"true", "yes", "1", "false", "no", "0"}:
+            return CriterionVerdict(rubric.criterion, rubric.points, None, None, "", "invalid")
+        met = token in {"true", "yes", "1"}
     conf = data.get("confidence")
     try:
         conf = max(0.0, min(1.0, float(conf))) if conf is not None else None
@@ -300,9 +324,16 @@ def grade_dataset(
     silently, so the denominator stays honest.
     """
     report = GradeReport()
-    for case in extract_cases(records):
+    for case in _planned_cases(records):
         verdicts: list[CriterionVerdict] = []
         for rubric in case.rubrics:
+            if case.reply_status != "final":
+                verdicts.append(
+                    CriterionVerdict(
+                        rubric.criterion, rubric.points, None, None, "", "missing_reply"
+                    )
+                )
+                continue
             if max_calls is not None and report.calls >= max_calls:
                 verdicts.append(
                     CriterionVerdict(
@@ -324,7 +355,19 @@ def grade_dataset(
             if verdict.status == "invalid":
                 report.invalid += 1
             verdicts.append(verdict)
-        report.cases.append(CaseGrade(case.case_id, verdicts, score_case(verdicts)))
+        for i, verdict in enumerate(verdicts):
+            verdict.criterion_id = content_digest([i, verdict.criterion, verdict.points])
+        report.cases.append(
+            CaseGrade(
+                case.case_id,
+                verdicts,
+                score_case(verdicts),
+                case.session_id,
+                case.target_turn,
+                case.response_turn,
+                case.reply_status,
+            )
+        )
     return report
 
 
@@ -339,9 +382,12 @@ class AgreementReport:
     kappa: float | None  # Cohen's kappa (chance-corrected)
     calls_a: int
     calls_b: int
+    expected: int = 0
 
     def to_dict(self) -> dict:
         return {
+            "expected": self.expected,
+            "coverage": self.n / self.expected if self.expected else None,
             "n": self.n,
             "agree": self.agree,
             "agreement": round(self.agreement, 4) if self.agreement is not None else None,
@@ -390,15 +436,16 @@ def measure_agreement(
         ca = a_by_case.get(cb.case_id)
         if ca is None:
             continue
-        by_crit = {v.criterion: v for v in ca.verdicts}
+        by_crit = {v.criterion_id: v for v in ca.verdicts}
         for v in cb.verdicts:
-            other = by_crit.get(v.criterion)
+            other = by_crit.get(v.criterion_id)
             if other is not None and v.met is not None and other.met is not None:
                 va.append(other.met)
                 vb.append(v.met)
     n = len(va)
     agree = sum(1 for x, y in zip(va, vb, strict=True) if x == y)
     return AgreementReport(
+        expected=a.expected,
         n=n,
         agree=agree,
         agreement=(agree / n) if n else None,

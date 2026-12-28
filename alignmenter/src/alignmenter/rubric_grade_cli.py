@@ -15,7 +15,7 @@ from pathlib import Path
 
 import typer
 
-from alignmenter.rubric_grade import grade_dataset, measure_agreement
+from alignmenter.rubric_grade import extract_cases, grade_dataset, measure_agreement
 from alignmenter.utils.io import read_jsonl, write_json
 
 GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh/v1"
@@ -70,6 +70,10 @@ def register_rubric_grade_command(app: typer.Typer) -> None:
                 --compare-judge anthropic/claude-sonnet-5 --max-calls 200
         """
         records = read_jsonl(dataset)
+        try:
+            extract_cases(records)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="dataset") from exc
         judge_a = _make_gateway_judge(judge, base_url)
 
         if compare_judge:
@@ -85,7 +89,7 @@ def register_rubric_grade_command(app: typer.Typer) -> None:
             kappa = f"{report.kappa:.3f}" if report.kappa is not None else "n/a"
             typer.echo(
                 f"agreement: {report.agree}/{report.n} criteria = {agr} · Cohen's κ={kappa} "
-                f"· calls {report.calls_a}+{report.calls_b}"
+                f"· {report.n}/{report.expected} paired · calls {report.calls_a}+{report.calls_b}"
             )
         else:
             report = grade_dataset(records, judge_a, max_calls=max_calls)
@@ -93,7 +97,7 @@ def register_rubric_grade_command(app: typer.Typer) -> None:
             mean = f"{report.mean_score:.3f}" if report.mean_score is not None else "n/a"
             typer.echo(
                 f"graded {len(report.graded_cases)}/{len(report.cases)} cases · mean score {mean} "
-                f"· {report.calls} calls"
+                f"· {report.graded}/{report.expected} criteria · {report.calls} calls"
                 + (f" · {report.budget_blocked} budget-blocked" if report.budget_blocked else "")
                 + (f" · {report.invalid} invalid" if report.invalid else "")
             )
