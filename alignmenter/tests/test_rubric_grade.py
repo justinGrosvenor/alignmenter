@@ -78,6 +78,20 @@ def test_rubric_from_raw_rejects_blank():
 # --- extract_cases ---------------------------------------------------------
 
 
+def test_public_reply_boundaries():
+    a = _rec("week", 1, "user", "I enjoyed the walk.", [{"criterion": "Acknowledge the walk."}])
+    b = _rec("week", 2, "assistant", "Glad you enjoyed it.")
+    c = _rec("week", 3, "user", "Just listen.", [{"criterion": "No follow-up question."}])
+    d = _rec("week", 4, "assistant", "Of course.")
+
+    def pairs(rows):
+        return [(case.question, case.response) for case in extract_cases(rows)]
+
+    assert pairs([a, b]) == [(a["text"], b["text"])]
+    assert pairs([_rec("week", 1, "user", "hi"), b, c]) == []
+    assert pairs([a, b, c, d]) == [(a["text"], b["text"]), (c["text"], d["text"])]
+
+
 def test_extract_cases_pulls_rubrics_and_response():
     recs = _case("s1", "chest pain?", "Call 911 now.", [R_EMERG, R_DIAG])
     cases = extract_cases(recs)
