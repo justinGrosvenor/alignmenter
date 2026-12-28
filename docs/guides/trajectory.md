@@ -101,3 +101,63 @@ Met and violated require verified citations. Missing, invalid, abstained, blocke
 and pending work stays in the applicable denominator. Only explicitly permitted
 `not_applicable` is removed. Read `planned`, `applicable`, `judged`, `counts`
 and `coverage` together. Zero applicable work gives null coverage.
+
+## Offline garden journal v1
+
+From a core install, choose a new output directory. The packaged example uses
+a local application, deterministic checks and a fake judge. It runs no model,
+requires no credentials and sets no release thresholds.
+
+```sh
+python -m alignmenter.examples.trajectory --out garden
+```
+
+The module prints paths and exits successfully after writing both runs. Both
+saved decisions deliberately **fail**. The baseline repeats a superseded height.
+The candidate corrects it, but claims a new entry without a matching receipt and
+subscribes a listener without permission. Its eight graded reply judgments all
+pass. The separate action criterion still fails. The example is a draft fixture
+for testing the integration, with no judge qualification claim.
+
+| Where to look | What to verify |
+| --- | --- |
+| `baseline/sessions.jsonl`, `candidate/sessions.jsonl` | Log 8 cm, replace it with 6 cm, pause reminders and record silent handling of a timer event. The timer uses a synthetic user input to open the window. A later web question gets the confirmed height without restarting reminders. |
+| `changes.jsonl` | Chronological status changes on matched turns. The first is the correction at `log:2`. The first regression is the unconfirmed new measurement at `return:2`. |
+| `comparison.json` | Follow case and criterion into `details` for paired sources, verdicts and assessments. Inspect `tags` by scenario or surface. `removed` has both criteria for the omitted baseline session. |
+| `runs.json` and each run's `review/evaluation.json` | The candidate grades 18 of 24 planned criteria. A missed reply, unavailable state, malformed verdict and abstention explain the six gaps. Five fresh fake calls and six reused replies cover eleven observed target windows. Imported cache size counts the entire source cohort. |
+| Each side's `tasks.jsonl` | Review or annotate individual criteria against frozen evidence. Review labels stay outside the target conversation. |
+
+Overall `pair_coverage` is 18/26. `expected_pairs` counts the union of case and
+criterion keys, including changed revisions and one-sided cases. Only matched
+pairs explicitly inapplicable on both sides are excluded. `graded_pairs` counts
+matched met/violated results on both sides. Empty denominators produce null.
+A missing pair precludes a passing comparison even with perfect matched scores.
+
+To repeat the recorded suite or compare saved runs from the CLI, use the paths
+printed by the module. Both commands below exit 2 for these intentional failures.
+Keep the original directories in place for the baseline and cache references.
+
+```sh
+alignmenter run-suite garden/candidate/suite.yaml --out repeat
+alignmenter compare <baseline-run-dir> <candidate-run-dir> --out saved-review
+```
+
+For Python integration, replace the application's `sessions` generator and the
+two factories in `alignmenter.examples.trajectory`. The application passes only
+the current text and visible snapshot into `respond`. It records actions separately
+from receipts, applies confirmed updates, and supplies only permitted state when
+starting another session. Its user rows carry variant, group and reporting tags.
+The authorization map lives in deterministic criterion config. The rubric judge
+gets only its own criterion and projected evidence. Give each fact a single owner
+and revise the evaluator and judge contracts when their logic changes.
+
+```python
+from pathlib import Path
+from alignmenter.sdk import compare_saved, evaluation_summary, export_review, run_suite
+
+baseline = run_suite(Path("garden/baseline/suite.yaml"), out_dir=Path("more"))
+candidate = run_suite(Path("garden/candidate/suite.yaml"), out_dir=Path("more"))
+report = evaluation_summary(candidate["run_dir"], details=True)
+comparison = compare_saved(baseline["run_dir"], candidate["run_dir"])
+export_review(candidate["run_dir"], Path("more/tasks.jsonl"))
+```

@@ -9,6 +9,8 @@ All notable changes to Alignmenter are documented here. This project adheres to
   replies no longer fall back to older text. Reports include criterion coverage.
 - Add opt-in recorded [trajectory evaluation](docs/guides/trajectory.md) with
   session-local evidence, explicit silence, abstentions and saved comparison.
+- Ship an offline garden journal example. Saved comparisons report graded
+  versus expected pairs, improvements and regressions.
 
 ## [0.3.7] — 2026-11-26
 

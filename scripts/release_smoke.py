@@ -85,6 +85,13 @@ def main():
     import_review(candidate["run_dir"], labels)
     qualification = qualification_report(candidate["run_dir"])
     assert qualification["references"] == 0 and qualification["decision"] == "inconclusive"
+    garden = root / "trajectory"
+    subprocess.run([sys.executable, "-m", "alignmenter.examples.trajectory", "--out", str(garden)],
+                   check=True, capture_output=True, text=True, timeout=60)
+    comparison = json.loads((garden / "comparison.json").read_text())
+    assert comparison["decision"] == "fail" and comparison["regressions"] == 2
+    assert comparison["graded_pairs"] == 18 and comparison["expected_pairs"] == 26
+    assert comparison["improvements"] == 1
     result = {"version": __version__, "python": sys.version, "baseline": baseline, "candidate": candidate,
               "archive_roundtrip": True, "remote_judge_calls": 0, "synthetic_labels_remain_unqualified": True}
     (root / "rehearsal.json").write_text(json.dumps(result, indent=2) + "\n")

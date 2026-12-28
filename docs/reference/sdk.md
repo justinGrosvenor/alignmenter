@@ -100,6 +100,9 @@ APIs; judged criteria must use the shared judge service. Registration makes cust
 metrics available to saved reports, grouping, comparisons, and gates without renderer
 changes or later plugin imports.
 
+For recorded conversations, `EvaluationSpec(scope="trajectory", ...)` selects
+user turns with session-local sources. Try the [offline trajectory example](../guides/trajectory.md#offline-garden-journal-v1).
+
 ## Other entry points
 
 | Service | Purpose |
