@@ -69,8 +69,8 @@ def register_rubric_grade_command(app: typer.Typer) -> None:
             alignmenter rubric-grade captures.jsonl --judge anthropic/claude-haiku-4.5 \\
                 --compare-judge anthropic/claude-sonnet-5 --max-calls 200
         """
-        records = read_jsonl(dataset)
         try:
+            records = read_jsonl(dataset)
             extract_cases(records)
         except ValueError as exc:
             raise typer.BadParameter(str(exc), param_hint="dataset") from exc

@@ -17,7 +17,11 @@ def ordered_session(rows: list[dict], *, legacy: bool = False) -> list[dict]:
     indices = [row.get("turn_index") for row in rows]
     if any(type(i) is not int or i < 0 for i in indices):
         if legacy and [r.get("role") for r in rows] == ["user", "assistant"]:
-            return rows
+            # Some earlier two-row captures omitted IDs or serialized them as digits.
+            normalized = [int(i) if isinstance(i, str) and i.isdecimal() else i for i in indices]
+            if all(i is None or (type(i) is int and i >= 0) for i in normalized):
+                if None in normalized or normalized[0] < normalized[1]:
+                    return rows
         raise ValueError("Each trajectory turn_index must be a nonnegative integer")
     if len(set(indices)) != len(rows):
         raise ValueError("Duplicate turn_index within session")

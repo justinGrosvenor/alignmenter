@@ -3,6 +3,13 @@
 All notable changes to Alignmenter are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.9] — Unreleased
+
+- Bind per-record rubrics to their own user turns. Blank or unfinished final
+  replies no longer fall back to older text. Reports include criterion coverage.
+- Add opt-in recorded [trajectory evaluation](docs/guides/trajectory.md) with
+  session-local evidence, explicit silence, abstentions and saved comparison.
+
 ## [0.3.7] — 2026-11-26
 
 ### Fixed

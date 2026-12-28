@@ -23,6 +23,7 @@ the judge model is any ``provider/model`` string (e.g. ``anthropic/claude-haiku-
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -52,7 +53,9 @@ class Rubric:
         points = raw.get("points", 1.0)
         try:
             points = float(points)
-        except (TypeError, ValueError):
+            if not math.isfinite(points):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
             points = 1.0
         tags = tuple(t for t in (raw.get("tags") or []) if isinstance(t, str))
         return cls(criterion=criterion.strip(), points=points, tags=tags)
@@ -172,6 +175,10 @@ def _planned_cases(records: Iterable[dict]) -> list[Case]:
     for sid, rows in sessions.items():
         if not any(metadata(r).get("rubrics") for r in rows):
             continue
+        if any(r.get("role") not in ("user", "assistant", "tool", "system") for r in rows):
+            raise ValueError("Unknown role in rubric session")
+        if any(metadata(r).get("rubrics") and r.get("role") != "user" for r in rows):
+            raise ValueError("Attach rubrics to user turns")
         turns = ordered_session(rows, legacy=True)
         targets = []
         for start, end in exchanges(turns):
