@@ -275,3 +275,18 @@ def test_perfect_subset_cannot_mask_a_missing_pair_or_empty_denominator(tmp_path
     assert evaluation_summary(empty)["coverage"] is None
     assert compare_saved(empty, empty)["pair_coverage"] is None
     assert compare_saved(empty, empty)["decision"] == "inconclusive"
+
+
+def test_null_group_compares_like_omitted_group(tmp_path):
+    rows = [
+        turn
+        for sid in ("a", "b", "c", "d", "e")
+        for turn in [row(0, "user", "hello", sid), row(1, "assistant", "hello", sid)]
+    ]
+    before = evaluate(tmp_path / "before", rows, Judge())
+    for user in rows[::2]:
+        user["metadata"]["split_group"] = None
+    after = evaluate(tmp_path / "after", rows, Judge())
+    comparison = compare_saved(before, after)
+    assert comparison["graded_pairs"] == 5
+    assert comparison["metrics"]["evaluation.met_rate"]["interval"]["clusters"] == 5

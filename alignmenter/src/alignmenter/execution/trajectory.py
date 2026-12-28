@@ -62,7 +62,9 @@ def trajectory_targets(plan, records, observations) -> Iterator[Target]:
             question, last = user.record, terminal.record
             index = question["turn_index"]
             supplied = _context(question, USER_FIELDS)
-            group = metadata(question).get("split_group", sid)
+            group = metadata(question).get("split_group")
+            if group is None:
+                group = sid
             scenario.append(
                 {
                     "turn": index,

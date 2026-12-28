@@ -361,3 +361,18 @@ def test_agreement_keeps_duplicate_criteria_and_ungraded_denominator():
     report = measure_agreement(rows, judge(), judge()).to_dict()
     assert report["agree"] == report["n"] == 2
     assert report["expected"] == 3 and report["coverage"] == 2 / 3
+
+
+def test_generated_case_ids_preserve_literal_session_ids_in_any_order():
+    criteria = [{"criterion": "Use the stated color."}]
+    rows = [
+        *_case("s", "blue", "blue", criteria),
+        _rec("s", 3, "user", "green", criteria),
+        _rec("s", 4, "assistant", "green"),
+        *_case("s:1", "red", "red", criteria),
+        *_case("s:1:", "orange", "orange", criteria),
+    ]
+    for records in (rows, reversed(rows)):
+        cases = extract_cases(records)
+        assert len({case.case_id for case in cases}) == 4
+        assert all(c.case_id == c.session_id for c in cases if c.session_id != "s")

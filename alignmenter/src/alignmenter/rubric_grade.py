@@ -197,7 +197,13 @@ def _planned_cases(records: Iterable[dict]) -> list[Case]:
         for user, last, rubrics in targets:
             status = reply_status(last)
             index = user.get("turn_index")
-            case_id = sid if len(targets) == 1 else f"{sid}:{index}"
+            case_id = sid
+            if len(targets) > 1:
+                # Every generated stem ends in a digit. Trailing separators can
+                # therefore escape literal session IDs without aliasing another stem.
+                case_id = f"{sid}:{index}"
+                while case_id in sessions:
+                    case_id += ":"
             cases.append(
                 Case(
                     case_id,

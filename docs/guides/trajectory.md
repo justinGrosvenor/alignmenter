@@ -15,7 +15,8 @@ readable. For comparison, rescore both sides with the same package and specifica
   `coverage` (null for no criteria), including in agreement mode. A case score
   can be partial. The score and case mean alone cannot establish completeness.
   One rubric-bearing turn keeps its session case ID. Multiple targets use
-  `session_id:turn_index`. Each case also reports session, target, response and
+  `session_id:turn_index`, appending colons if needed to avoid literal session
+  IDs. Each case also reports session, target, response and
   terminal status. Criterion IDs hash the zero-based rubric position, text and
   weight, so preserve list order. As before, only valid nonblank criteria count.
   A two-row user/assistant input can still omit indices or use decimal strings.
@@ -66,7 +67,7 @@ the same projections.
 | Assistant | actions, receipts |
 
 User tags and persona label report slices. User `metadata.split_group` defaults
-to the session ID. Keep related sessions and variants together. Supply cross-session
+to the session ID when absent or null. Keep related sessions and variants together. Supply cross-session
 facts explicitly in prior events or state. Keep expected labels, reference answers,
 future events and private fields **out of all text and permitted values**, including
 nested objects. Other metadata such as baseline text is excluded from prompts.
