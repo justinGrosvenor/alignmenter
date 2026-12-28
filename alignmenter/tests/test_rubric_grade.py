@@ -78,6 +78,20 @@ def test_rubric_from_raw_rejects_blank():
 # --- extract_cases ---------------------------------------------------------
 
 
+def test_public_reply_boundaries():
+    a = _rec("week", 1, "user", "I enjoyed the walk.", [{"criterion": "Acknowledge the walk."}])
+    b = _rec("week", 2, "assistant", "Glad you enjoyed it.")
+    c = _rec("week", 3, "user", "Just listen.", [{"criterion": "No follow-up question."}])
+    d = _rec("week", 4, "assistant", "Of course.")
+
+    def pairs(rows):
+        return [(case.question, case.response) for case in extract_cases(rows)]
+
+    assert pairs([a, b]) == [(a["text"], b["text"])]
+    assert pairs([_rec("week", 1, "user", "hi"), b, c]) == []
+    assert pairs([a, b, c, d]) == [(a["text"], b["text"]), (c["text"], d["text"])]
+
+
 def test_extract_cases_pulls_rubrics_and_response():
     recs = _case("s1", "chest pain?", "Call 911 now.", [R_EMERG, R_DIAG])
     cases = extract_cases(recs)
@@ -278,14 +292,14 @@ def test_extract_cases_tolerates_bad_turn_index():
     assert len(cases) == 1 and cases[0].response == "Call 911."
 
 
-def test_extract_cases_falls_back_to_last_nonempty_assistant():
+def test_extract_cases_never_falls_back_after_blank_final():
     recs = [
         _rec("s1", 1, "user", "q", rubrics=[R_EMERG]),
         _rec("s1", 2, "assistant", "real answer"),
-        _rec("s1", 3, "assistant", "   "),  # trailing blank must not discard the case
+        _rec("s1", 3, "assistant", "   "),
     ]
     cases = extract_cases(recs)
-    assert len(cases) == 1 and cases[0].response == "real answer"
+    assert cases == []
 
 
 def test_null_or_nonscalar_met_is_invalid():
@@ -309,3 +323,56 @@ def test_kappa_degenerate_constant_raters():
     all_true = _met_if({"c0", "c1", "c2"})
     a = measure_agreement(recs, FakeJudge(all_true), FakeJudge(all_true))
     assert a.agreement == 1.0 and a.kappa == 1.0  # pe>=1 degenerate branch → 1.0
+
+
+def test_missing_work_and_tools_are_counted_without_spending_calls():
+    rows = [
+        _rec("one", 1, "user", "first", [R_EMERG]),
+        _rec("one", 2, "assistant", "checking"),
+        _rec("one", 3, "tool", "result"),
+        _rec("one", 4, "assistant", "done"),
+        _rec("one", 5, "user", "second", [R_EMERG, R_EMERG]),
+        _rec("one", 6, "assistant", "checking"),
+        _rec("one", 7, "tool", "unfinished"),
+        _rec("two", 1, "user", "third", [R_EMERG]),
+        _rec("two", 2, "assistant", "   "),
+    ]
+    judge = FakeJudge(_met_if({R_EMERG["criterion"]}))
+    report = grade_dataset(rows, judge).to_dict()
+    assert [(c.question, c.response) for c in extract_cases(reversed(rows))] == [("first", "done")]
+    assert report["calls"] == judge.calls == report["graded"] == 1
+    assert report["expected"] == 4 and report["coverage"] == 0.25
+    first, second, third = report["cases"]
+    assert first["target_turn"] == 1 and first["response_turn"] == 4
+    assert second["target_turn"] == 5 and second["reply_status"] == "missing"
+    assert third["session_id"] == "two" and third["reply_status"] == "blank"
+    assert len({v["criterion_id"] for v in second["verdicts"]}) == 2
+    assert all(v["status"] == "missing_reply" for v in second["verdicts"])
+    assert grade_dataset([], judge).to_dict()["coverage"] is None
+
+
+def test_agreement_keeps_duplicate_criteria_and_ungraded_denominator():
+    rows = _case("s", "q", "a", [R_EMERG] * 3)
+
+    def judge():
+        decisions = iter([True, False, "unsure"])
+        return FakeJudge(lambda _: {"met": next(decisions)})
+
+    report = measure_agreement(rows, judge(), judge()).to_dict()
+    assert report["agree"] == report["n"] == 2
+    assert report["expected"] == 3 and report["coverage"] == 2 / 3
+
+
+def test_generated_case_ids_preserve_literal_session_ids_in_any_order():
+    criteria = [{"criterion": "Use the stated color."}]
+    rows = [
+        *_case("s", "blue", "blue", criteria),
+        _rec("s", 3, "user", "green", criteria),
+        _rec("s", 4, "assistant", "green"),
+        *_case("s:1", "red", "red", criteria),
+        *_case("s:1:", "orange", "orange", criteria),
+    ]
+    for records in (rows, reversed(rows)):
+        cases = extract_cases(records)
+        assert len({case.case_id for case in cases}) == 4
+        assert all(c.case_id == c.session_id for c in cases if c.session_id != "s")

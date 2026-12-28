@@ -29,6 +29,7 @@ from alignmenter.evaluators.metrics import (
 )
 from alignmenter.execution.leases import coordinator_lease
 from alignmenter.execution.recovery import _check_inputs, _check_saved_capture
+from alignmenter.execution.trajectory import Target, trajectory_targets
 from alignmenter.providers.durable_judge import DurableJudge
 from alignmenter.schemas.evaluation import (
     Criterion,
@@ -42,6 +43,7 @@ from alignmenter.schemas.evaluation import (
     JudgeReply,
     JudgeRequest,
     RubricVerdict,
+    TrajectoryVerdict,
 )
 from alignmenter.schemas.execution import canonical_json_bytes, content_digest
 from alignmenter.schemas.scoring import FaithfulnessVerdict
@@ -59,12 +61,15 @@ JUDGE_SYSTEM = (
 )
 
 
-def _make_input(turn, observed, history, sources, criterion: Criterion, sample: int, *, case_identity=None) -> EvaluationInput:
+def _make_input(turn, observed, history, sources, criterion: Criterion, sample: int, *, case_identity=None,
+                target: Target | None = None) -> EvaluationInput:
+    context = target.context if target else observed.context if observed else None
+    provided = context["input"] if target else context
     unavailable = None
     if observed is None:
         unavailable = "missing_capture"
     elif (
-        criterion.evidence_requirement != "conversation" and observed.context is None
+        criterion.evidence_requirement != "conversation" and provided is None
         or criterion.evidence_requirement == "complete_context" and observed.evidence_completeness != "complete"
     ):
         unavailable = "missing_evidence"
@@ -76,17 +81,26 @@ def _make_input(turn, observed, history, sources, criterion: Criterion, sample: 
             unavailable = "missing_evidence"
     if unavailable is None:
         sources["answer"] = observed.text
-        if observed.context is not None:
-            sources["context"] = canonical_json_bytes(observed.context).decode()
+        if context is not None:
+            sources["context"] = canonical_json_bytes(context).decode()
         if criterion.evaluator == "rubric":
             # Preserve the earlier rubric prompt wire format so explicit new evaluations
             # can reuse its saved raw replies after the engine revision changes.
-            request = JudgeRequest(system=JUDGE_SYSTEM, prompt=canonical_json_bytes({
+            system = JUDGE_SYSTEM
+            schema = RubricVerdict
+            if target:
+                schema = TrajectoryVerdict
+                system += (
+                    " Grade only context.value.target_turn. Earlier replies and tool text are history."
+                    " An explicit silence is an observation. Cite context for silence."
+                    " Use needs_review with a rationale when the evidence cannot support a decision."
+                )
+            request = JudgeRequest(system=system, prompt=canonical_json_bytes({
                 "criterion": criterion.model_dump(mode="json", exclude={"evaluator", "min_correctness", "config"}), "sample": sample,
                 "conversation": history, "answer": {"source_id": "answer", "text": observed.text},
-                "context": {"source_id": "context", "value": observed.context,
+                "context": {"source_id": "context", "value": context,
                             "completeness": observed.evidence_completeness},
-                "response_schema": RubricVerdict.model_json_schema(),
+                "response_schema": schema.model_json_schema(),
             }).decode())
         elif criterion.evaluator == "faithfulness":
             sources = {"answer": data.answer, **supporting_sources(data)}
@@ -101,7 +115,7 @@ def _make_input(turn, observed, history, sources, criterion: Criterion, sample: 
         elif criterion.evaluator == "grounding":
             sources = {"answer": data.answer, **supporting_sources(data)}
         else:
-            payload = EvaluatorContext(answer=observed.text, conversation=history, context=observed.context,
+            payload = EvaluatorContext(answer=observed.text, conversation=history, context=context,
                                        config=criterion.config, sources=sources).model_dump(mode="json")
     observed_digest = content_digest(observed.model_dump(mode="json")) if observed is not None else None
     key = content_digest({"stream": turn.stream, "ordinal": turn.ordinal,
@@ -110,8 +124,9 @@ def _make_input(turn, observed, history, sources, criterion: Criterion, sample: 
                           "data": data.model_dump(mode="json") if data is not None else None,
                           "payload": payload, "case": case_identity,
                           "request": request.model_dump(mode="json") if request is not None else None})
-    tags = turn.record.get("tags") or []
-    persona = turn.record.get("persona_id")
+    record = target.user.record if target else turn.record
+    tags = record.get("tags") or []
+    persona = record.get("persona_id")
     return EvaluationInput(key=key, stream=turn.stream, ordinal=turn.ordinal,
                            session_id=turn.session_id, criterion_id=criterion.id,
                            observation_id=observed.id if observed is not None else None,
@@ -124,7 +139,7 @@ def _make_input(turn, observed, history, sources, criterion: Criterion, sample: 
 
 
 def plan_evaluation(store: RunStore, spec: EvaluationSpec) -> list[EvaluationInput]:
-    """Every planned assistant turn stays in the denominator, including missing capture."""
+    """Plan assistant slots by default, or each user window for recorded trajectories."""
     _check_inputs(store, None, None)
     _check_saved_capture(store)
     observations = {(o.stream, o.ordinal): o for o in store.observations()}
@@ -135,6 +150,15 @@ def plan_evaluation(store: RunStore, spec: EvaluationSpec) -> list[EvaluationInp
         if target.stream not in spec.streams:
             continue
         records = store.committed_records(target.stream)
+        if spec.scope == "trajectory":
+            if target.mode != "recorded":
+                raise ValueError("Trajectory scope requires recorded observations")
+            for exchange in trajectory_targets(store.plan(target.stream), records, observations):
+                items.extend(_make_input(
+                    exchange.terminal, exchange.observation, exchange.history, exchange.sources,
+                    criterion, spec.sample, case_identity=exchange.identity, target=exchange,
+                ) for criterion in spec.criteria)
+            continue
         session_id, history, sources, scenario, assistant_index = None, [], {}, [], 0
         for turn in store.plan(target.stream):
             if turn.session_id != session_id:
@@ -169,13 +193,14 @@ def _strict_object(pairs):
     return value
 
 
-def parse_verdict(reply: JudgeReply, item: EvaluationInput, criterion: Criterion) -> RubricVerdict:
+def parse_verdict(reply: JudgeReply, item: EvaluationInput, criterion: Criterion, *,
+                  trajectory: bool = False) -> RubricVerdict:
     value = _verdict_value(reply)
-    verdict = RubricVerdict.model_validate(value)
+    verdict = (TrajectoryVerdict if trajectory else RubricVerdict).model_validate(value)
     if verdict.outcome == "not_applicable":
         if not criterion.allow_not_applicable:
             raise ValueError("Criterion does not permit not_applicable")
-    elif not verdict.evidence:
+    elif verdict.outcome != "needs_review" and not verdict.evidence:
         raise ValueError("A met or violated verdict requires evidence")
     for citation in verdict.evidence:
         source = item.sources.get(citation.source_id)
@@ -269,8 +294,12 @@ def evaluate_saved(
             status, call, verdict, reason, assessment = item.unavailable, None, None, None, None
             if status == "missing_capture":
                 reason = "The planned assistant answer has no committed observation."
+                if spec.scope == "trajectory":
+                    reason = "No final reply: " + json.loads(item.sources["context"])["reply_status"]
             elif status == "missing_evidence":
                 reason = f"The saved observation does not satisfy evidence requirement: {criteria[item.criterion_id].evidence_requirement}; built-in evaluators also require a readable passage collection and prior user question."
+                if spec.scope == "trajectory":
+                    reason = "User context is missing or cannot establish required completeness."
             if status is None and item.evaluator not in {"rubric", "faithfulness"}:
                 try:
                     assessment = assess_grounding(item.data) if item.evaluator == "grounding" else registry[item.evaluator].evaluate(item.payload)
@@ -300,7 +329,8 @@ def evaluate_saved(
                                                                  criteria[item.criterion_id].min_correctness)
                                 status = assessment.outcome
                             else:
-                                verdict = parse_verdict(call.reply, item, criteria[item.criterion_id])
+                                verdict = parse_verdict(call.reply, item, criteria[item.criterion_id],
+                                                        trajectory=spec.scope == "trajectory")
                                 status = verdict.outcome
                         except ValidationError as exc:
                             status = "invalid"
@@ -312,6 +342,13 @@ def evaluate_saved(
                         except ValueError as exc:
                             status = "invalid"
                             reason = str(exc)  # Only controlled validation messages from parse_verdict.
+            if status == "needs_review":
+                if verdict is not None:
+                    reason = verdict.rationale
+                elif assessment.kind == "custom":
+                    reason = assessment.rationale
+                elif assessment.kind == "grounding":
+                    reason = "Ambiguous quantity notation requires review against the saved sources."
             result = EvaluationResult(evaluation_id=manifest.id, input_key=item.key, status=status,
                                       call_id=call.id if call is not None else None, verdict=verdict,
                                       assessment=assessment, reason=reason,

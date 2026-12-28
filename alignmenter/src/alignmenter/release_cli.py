@@ -35,6 +35,25 @@ def _exit_code(decision: str, *, allow_inconclusive: bool = False) -> int:
 
 
 def register_release_commands(app):
+    @app.command("slack-preview")
+    def slack_preview(
+        evaluation: Path = typer.Argument(..., help="Saved evaluation.json file."),
+        suite_result: Path | None = typer.Option(None, "--suite-result", help="Matching run-suite JSON for capture status."),
+        as_json: bool = typer.Option(False, "--json", help="Print the bounded aggregate instead of bullets."),
+    ):
+        """Preview optional failure details offline. Never sends a message."""
+        from alignmenter.reporting.run_details import run_details
+        from alignmenter.reporting.slack import render_slack_fragment
+
+        try:
+            suite = json.loads(suite_result.read_text()) if suite_result else None
+            details = run_details(json.loads(evaluation.read_text()), suite_result=suite)
+            output = details.model_dump_json() if as_json else render_slack_fragment(details)
+        except (OSError, ValueError, RecursionError):
+            raise typer.BadParameter("Check the saved evaluation and matching suite result.") from None
+        if output:
+            typer.echo(output)
+
     @app.command("archive-export")
     def archive_export(
         run_dir: Path = typer.Argument(..., exists=True, file_okay=False),

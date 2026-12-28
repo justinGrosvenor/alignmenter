@@ -15,12 +15,15 @@ from xml.etree import ElementTree as ET
 
 import yaml
 from alignmenter.sdk import (
+    RunDetails,
     evaluation_summary,
     export_archive,
     export_review,
     import_archive,
     import_review,
     qualification_report,
+    render_slack_fragment,
+    run_details,
 )
 
 from alignmenter import __version__
@@ -55,6 +58,7 @@ def main():
     cli(["init-suite", "--out", str(root / "example")])
     suite = root / "example/suite.yaml"
     baseline = json.loads(cli(["run-suite", str(suite), "--out", str(root / "runs")]))
+    assert cli(["slack-preview", str(Path(baseline["artifacts"]) / "evaluation.json")]) == ""
     configured = yaml.safe_load(suite.read_text())
     configured["baseline"] = baseline["run_dir"]
     configured["baseline_evaluation_id"] = baseline["evaluation_id"]
@@ -85,6 +89,19 @@ def main():
     import_review(candidate["run_dir"], labels)
     qualification = qualification_report(candidate["run_dir"])
     assert qualification["references"] == 0 and qualification["decision"] == "inconclusive"
+    garden = root / "trajectory"
+    subprocess.run([sys.executable, "-m", "alignmenter.examples.trajectory", "--out", str(garden)],
+                   check=True, capture_output=True, text=True, timeout=60)
+    comparison = json.loads((garden / "comparison.json").read_text())
+    assert comparison["decision"] == "fail" and comparison["regressions"] == 2
+    assert comparison["graded_pairs"] == 18 and comparison["expected_pairs"] == 26
+    assert comparison["improvements"] == 1
+    saved = Path(json.loads((garden / "runs.json").read_text())["candidate"]["artifacts"]) / "evaluation.json"
+    details = RunDetails.model_validate_json(cli(["slack-preview", str(saved), "--json"]))
+    assert details == run_details(json.loads(saved.read_text()))
+    preview = cli(["slack-preview", str(saved)]).strip()
+    assert preview == render_slack_fragment(details)
+    assert "18/26" in preview and "receipts" in preview
     result = {"version": __version__, "python": sys.version, "baseline": baseline, "candidate": candidate,
               "archive_roundtrip": True, "remote_judge_calls": 0, "synthetic_labels_remain_unqualified": True}
     (root / "rehearsal.json").write_text(json.dumps(result, indent=2) + "\n")

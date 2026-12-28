@@ -22,6 +22,11 @@ summary's `decision` describes the evaluation; exported `gate_report.decision`
 additionally applies the selected policy and optional comparison.
 When no policy is supplied, export retains the suite's frozen policy and baseline.
 
+For an optional [offline failure preview](../guides/slack-preview.md), call
+`run_details(report, suite_result=result)` on the exported dictionary, then
+`render_slack_fragment(details)`. Validate serialized aggregates with
+`RunDetails.model_validate_json(payload)`.
+
 ## Capture an application target
 
 ```python
@@ -99,6 +104,9 @@ local application code, not a sandbox. Deterministic evaluators must not call mo
 APIs; judged criteria must use the shared judge service. Registration makes custom
 metrics available to saved reports, grouping, comparisons, and gates without renderer
 changes or later plugin imports.
+
+For recorded conversations, `EvaluationSpec(scope="trajectory", ...)` selects
+user turns with session-local sources. Try the [offline trajectory example](../guides/trajectory.md#offline-garden-journal-v1).
 
 ## Other entry points
 

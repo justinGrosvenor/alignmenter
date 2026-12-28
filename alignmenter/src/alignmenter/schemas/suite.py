@@ -28,6 +28,8 @@ class SuiteSpec(VersionedRecord):
 
     @model_validator(mode="after")
     def explicit_resources(self):
+        if self.target_factory is not None and self.evaluation.scope == "trajectory":
+            raise ValueError("Trajectory suites require recorded observations")
         if self.target_factory is not None and self.max_target_calls is None:
             raise ValueError("Generated suites require an explicit max_target_calls budget")
         if any(c.evaluator in {"rubric", "faithfulness"} for c in self.evaluation.criteria):

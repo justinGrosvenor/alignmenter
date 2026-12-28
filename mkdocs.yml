@@ -77,6 +77,8 @@ nav:
       - Durable Runs: guides/durable-runs.md
       - Capture and Resume: guides/capture-recovery.md
       - Durable Evaluations: guides/durable-evaluations.md
+      - Offline Slack Preview: guides/slack-preview.md
+      - Recorded Conversations: guides/trajectory.md
       - Grounding and Faithfulness: guides/grounding-faithfulness.md
   - Case Studies:
       - Wendy's Twitter Voice: case-studies/wendys-twitter.md

@@ -69,13 +69,17 @@ class EvaluationSpec(VersionedRecord):
     revision: NonBlank
     criteria: tuple[Criterion, ...] = Field(min_length=1)
     qualification: Literal["draft", "reviewed"] = "draft"
-    scope: Literal["turn"] = "turn"
+    scope: Literal["turn", "trajectory"] = "turn"
     streams: tuple[Stream, ...] = ("primary",)
     # Intentional repeat judgments have different request/cache identities.
     sample: NonNegativeInt = 0
 
     @model_validator(mode="after")
     def unique_criteria(self):
+        if self.scope == "trajectory" and any(
+            c.evaluator in {"faithfulness", "grounding"} for c in self.criteria
+        ):
+            raise ValueError("Trajectory scope supports rubrics and deterministic plugins")
         if len({c.id for c in self.criteria}) != len(self.criteria):
             raise ValueError("Criterion IDs must be unique")
         if not self.streams or len(set(self.streams)) != len(self.streams):
@@ -129,6 +133,10 @@ class RubricVerdict(VersionedRecord):
     outcome: Outcome
     rationale: NonBlank
     evidence: list[EvidenceCitation]
+
+
+class TrajectoryVerdict(RubricVerdict):
+    outcome: Literal["met", "violated", "not_applicable", "needs_review"]
 
 
 class EvaluationInput(VersionedRecord):
@@ -244,7 +252,7 @@ class EvaluationResult(VersionedRecord):
     input_key: Digest
     status: ResultStatus
     call_id: UUID | None = None
-    verdict: RubricVerdict | None = None
+    verdict: RubricVerdict | TrajectoryVerdict | None = None
     assessment: Assessment | None = None
     metrics: dict[str, MetricSample] = Field(default_factory=dict)
     reason: NonBlank | None = None

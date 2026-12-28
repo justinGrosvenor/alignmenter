@@ -120,21 +120,27 @@ def compare_saved(baseline_dir, candidate_dir, *, baseline_id=None, candidate_id
     def summarize(selected):
         outcomes = Counter((p["baseline_result"]["status"] if p["baseline_result"] else "pending",
                             p["candidate_result"]["status"] if p["candidate_result"] else "pending") for p in selected)
-        return {"pairs": len(selected), "transitions": [{"baseline": a, "candidate": b, "count": n} for (a, b), n in sorted(outcomes.items())],
+        return {"pairs": len(selected),
+                "improvements": outcomes["violated", "met"],
+                "regressions": outcomes["met", "violated"],
+                "transitions": [{"baseline": a, "candidate": b, "count": n} for (a, b), n in sorted(outcomes.items())],
                 "metrics": _metrics(selected, descriptors, owners, seed=seed, resamples=resamples)}
 
     summary = summarize(pairs)
     additions, removals = sorted(set(right) - set(left)), sorted(set(left) - set(right))
-    regressions = sum(p["baseline_result"] is not None and p["candidate_result"] is not None
-                      and p["baseline_result"]["status"] == "met" and p["candidate_result"]["status"] == "violated" for p in pairs)
     quality = summary["metrics"]["evaluation.met_rate"]
+    # Count each identity once, including changed or one-sided cases. Exclude
+    # only pairs explicitly inapplicable on both sides.
+    expected = len(set(left) | set(right)) - quality["not_applicable"]
     incomplete = bool(additions or removals or mismatched or not quality["paired"] or quality["unavailable"]
                       or candidate["decision"] == "inconclusive" or baseline["decision"] == "inconclusive")
-    decision = "fail" if candidate["decision"] == "fail" or regressions else "inconclusive" if incomplete else "pass"
+    decision = "fail" if candidate["decision"] == "fail" or summary["regressions"] else "inconclusive" if incomplete else "pass"
     return {"schema_version": 1, "kind": "comparison", "decision": decision,
             "baseline_evaluation": baseline["evaluation_id"], "candidate_evaluation": candidate["evaluation_id"],
             "added": [{"case_id": k[0], "criterion_id": k[1]} for k in additions],
             "removed": [{"case_id": k[0], "criterion_id": k[1]} for k in removals], "mismatched": mismatched,
-            "regressions": regressions, **summary, "details": pairs,
+            "expected_pairs": expected, "graded_pairs": quality["paired"],
+            "pair_coverage": quality["paired"] / expected if expected else None,
+            **summary, "details": pairs,
             "criteria": {c.id: summarize([p for p in pairs if p["criterion_id"] == c.id]) for c in manifest.spec.criteria},
             "tags": {t: summarize([p for p in pairs if t in p["tags"]]) for t in sorted({t for p in pairs for t in p["tags"]})}}

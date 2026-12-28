@@ -16,6 +16,7 @@ from alignmenter.execution.suite import run_suite
 from alignmenter.providers.base import ChatResponse
 from alignmenter.providers.callable import CallableProvider, CaptureTarget
 from alignmenter.schemas.execution import RecoveryContract, content_digest
+from alignmenter.sdk import render_slack_fragment, run_details
 from alignmenter.storage.evaluations import EvaluationStore
 from alignmenter.storage.runs import RunStore
 
@@ -104,6 +105,11 @@ def test_target_failure_exports_partial_work_then_resume_reuses_answers(tmp_path
     first = run_suite(config, out_dir=tmp_path / "reports")
     run = first["run_dir"]
     assert first["decision"] == "inconclusive" and first["capture_error"] == "TimeoutError"
+    saved = json.loads((Path(first["artifacts"]) / "evaluation.json").read_text())
+    details = run_details(saved, suite_result=first)
+    assert "Capture failed" in render_slack_fragment(details)
+    assert "TimeoutError" not in details.model_dump_json()
+    assert "sensitive transport" not in details.model_dump_json()
     old = RunStore(run).observations()[0]
     second = run_suite(config, resume=run)
     assert second["decision"] == "pass" and len(calls) == 3

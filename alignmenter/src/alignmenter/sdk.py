@@ -18,6 +18,8 @@ from alignmenter.providers.base import ChatResponse
 from alignmenter.providers.callable import CallableProvider, CaptureTarget
 from alignmenter.providers.durable_judge import CallableJudge, ChatCompletionJudge
 from alignmenter.reporting.durable import export_evaluation
+from alignmenter.reporting.run_details import run_details
+from alignmenter.reporting.slack import render_slack_fragment
 from alignmenter.runner import RunConfig, Runner
 from alignmenter.schemas.evaluation import (
     Criterion,
@@ -30,6 +32,7 @@ from alignmenter.schemas.evaluation import (
 from alignmenter.schemas.execution import RecoveryContract, content_digest
 from alignmenter.schemas.gates import GatePolicy, MetricGate, RegressionGate
 from alignmenter.schemas.metrics import EvaluatorDescriptor, MetricDescriptor, MetricSample
+from alignmenter.schemas.run_details import RunDetails
 from alignmenter.schemas.scoring import CustomAssessment, SourceQuote
 from alignmenter.schemas.suite import SuiteSpec
 
@@ -40,7 +43,7 @@ __all__ = [
     "MetricSample", "RecoveryContract", "RegressionGate", "SourceQuote", "SuiteSpec", "capture_run",
     "compare_saved", "content_digest", "evaluate_saved", "evaluation_summary", "export_archive", "export_evaluation",
     "export_review", "import_archive", "import_review", "load_suite", "promote_regression", "qualification_report",
-    "resume_capture", "run_suite",
+    "resume_capture", "run_suite", "run_details", "render_slack_fragment", "RunDetails",
 ]
 
 
