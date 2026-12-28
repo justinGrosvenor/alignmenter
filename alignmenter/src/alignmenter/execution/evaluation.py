@@ -343,7 +343,12 @@ def evaluate_saved(
                             status = "invalid"
                             reason = str(exc)  # Only controlled validation messages from parse_verdict.
             if status == "needs_review":
-                reason = (verdict or assessment).rationale
+                if verdict is not None:
+                    reason = verdict.rationale
+                elif assessment.kind == "custom":
+                    reason = assessment.rationale
+                elif assessment.kind == "grounding":
+                    reason = "Ambiguous quantity notation requires review against the saved sources."
             result = EvaluationResult(evaluation_id=manifest.id, input_key=item.key, status=status,
                                       call_id=call.id if call is not None else None, verdict=verdict,
                                       assessment=assessment, reason=reason,

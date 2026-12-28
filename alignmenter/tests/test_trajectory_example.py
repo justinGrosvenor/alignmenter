@@ -87,6 +87,13 @@ def test_incomplete_pair_accounting_and_replay(demo):
         "missing_capture": 2,
     }
     assert all(r["reason"] for r in report["results"] if r["status"] not in {"met", "violated"})
+    reviews = [r for r in report["results"] if r["status"] == "needs_review"]
+    assert {r["reason"] for r in reviews} == {
+        "Missing state or action evidence.",
+        "Insufficient state or evidence.",
+    }
+    for result in reviews:
+        assert result["reason"] == (result["verdict"] or result["assessment"])["rationale"]
     assert report["budget"]["target"]["reserved_calls"] == 0
     assert report["budget"]["reserved_calls"] == 5
     assert sum(c["reused_from"] is not None for c in report["calls"]) == 6

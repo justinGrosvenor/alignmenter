@@ -15,6 +15,7 @@ from alignmenter.evaluators.evidence import evidence_bundle
 from alignmenter.evaluators.faithfulness import assess_faithfulness
 from alignmenter.evaluators.grounding import assess_grounding
 from alignmenter.execution.evaluation import evaluate_saved, evaluation_summary
+from alignmenter.execution.review import export_review
 from alignmenter.schemas.evaluation import Criterion, EvaluationSpec, JudgeBudget, JudgeReply
 from alignmenter.schemas.execution import content_digest
 from alignmenter.storage.evaluations import EvaluationStore
@@ -99,6 +100,29 @@ def test_unsupported_quantity_notation_needs_review(answer):
     assessment = assess_grounding(bundle)
     assert assessment.outcome == "needs_review"
     assert all(q.status == "ambiguous" for q in assessment.quantities)
+
+
+def test_saved_grounding_retains_ambiguous_quantity_and_continues(tmp_path):
+    rows = records("1 mg/kg", context={"excerpts": ["1 mg/kg"]}, question="What is the ratio?")
+    rows += records(sessions=("B",))
+    run = captured(tmp_path, records=rows)
+    spec = builtin("grounding")
+    evaluation_id = evaluate_saved(run, spec)
+    report = evaluation_summary(run, evaluation_id, details=True)
+    review, following = report["results"]
+    assert review["status"] == "needs_review" and "quantity" in review["reason"]
+    finding, = review["assessment"]["quantities"]
+    assert finding["status"] == "ambiguous" and finding["quote"] == "1 mg/kg"
+    assert review["metrics"]["grounding.ambiguous_quantities"]["numerator"] == 1
+    assert following["status"] == "met"
+    assert report["decision"] == "inconclusive" and report["coverage"] == 0.5
+    assert report["budget"]["reserved_calls"] == 0
+
+    path = tmp_path / "review.jsonl"
+    assert export_review(run, path) == 2
+    assert json.loads(path.read_text().splitlines()[0])["machine_result"] == review
+    assert evaluate_saved(run, spec) == evaluation_id
+    assert evaluation_summary(run, details=True)["results"] == report["results"]
 
 
 # Approximate hedges ("about", "around", "roughly", "~", "≈") name the bare value and
