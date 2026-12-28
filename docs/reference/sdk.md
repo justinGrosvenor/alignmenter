@@ -22,6 +22,11 @@ summary's `decision` describes the evaluation; exported `gate_report.decision`
 additionally applies the selected policy and optional comparison.
 When no policy is supplied, export retains the suite's frozen policy and baseline.
 
+For an optional [offline failure preview](../guides/slack-preview.md), call
+`run_details(report, suite_result=result)` on the exported dictionary, then
+`render_slack_fragment(details)`. Validate serialized aggregates with
+`RunDetails.model_validate_json(payload)`.
+
 ## Capture an application target
 
 ```python

@@ -60,6 +60,7 @@ The CLI is organized into top-level commands plus four sub-command groups:
 | `run-suite SUITE --out reports [--resume RUN] [--allow-inconclusive]` | Capture, evaluate, compare, and export under a frozen config |
 | `check RUN --out DIR [--policy YAML] [--baseline RUN] [--allow-inconclusive]` | Apply gates to saved results and export all formats |
 | `compare BASELINE CANDIDATE --out DIR` | Compare compatible saved cases and evidence |
+| `slack-preview EVALUATION_JSON [--suite-result JSON] [--json]` | [Preview optional failure details](../guides/slack-preview.md) offline. Exit 0 indicates successful rendering. |
 | `review-export RUN --out JSONL` | Export immutable evidence with editable annotation fields |
 | `review-import RUN --annotations JSONL` | Append validated opinions/adjudications atomically |
 | `qualify RUN` | Compare machine outcomes against active human adjudications |

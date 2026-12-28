@@ -5,6 +5,8 @@ All notable changes to Alignmenter are documented here. This project adheres to
 
 ## [0.3.9] — Unreleased
 
+- Add optional [offline scorecard details](docs/guides/slack-preview.md) from
+  saved evaluations with a bounded v1 aggregate and `slack-preview` command.
 - Bind per-record rubrics to their own user turns. Blank or unfinished final
   replies no longer fall back to older text. Reports include criterion coverage.
 - Add opt-in recorded [trajectory evaluation](docs/guides/trajectory.md) with
