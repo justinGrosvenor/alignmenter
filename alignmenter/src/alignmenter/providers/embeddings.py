@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import os
+from typing import TYPE_CHECKING
 
-try:  # pragma: no cover
-    from sentence_transformers import SentenceTransformer
-except ImportError:  # pragma: no cover
-    SentenceTransformer = None  # type: ignore
-
-try:  # pragma: no cover
-    from openai import OpenAI
-except ImportError:  # pragma: no cover
-    OpenAI = None  # type: ignore
-
-
+from ._optional import MissingExtraError, openai_client_class
 from .base import EmbeddingProvider, parse_provider_model
+
+if TYPE_CHECKING:
+    from openai import OpenAI
+
+
+def SentenceTransformer(model: str):
+    try:
+        from sentence_transformers import SentenceTransformer as Transformer
+    except ImportError as exc:
+        raise MissingExtraError("ml") from exc
+    return Transformer(model)
 
 
 class SentenceTransformerProvider(EmbeddingProvider):
@@ -24,10 +26,6 @@ class SentenceTransformerProvider(EmbeddingProvider):
     name = "sentence-transformer"
 
     def __init__(self, model: str = "sentence-transformers/all-MiniLM-L6-v2") -> None:
-        if SentenceTransformer is None:
-            raise RuntimeError(
-                "sentence-transformers is required. Install with 'pip install sentence-transformers'."
-            )
         self.model_name = model
         self._model = SentenceTransformer(model)
 
@@ -42,11 +40,11 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
     name = "openai"
 
     def __init__(self, model: str, client: OpenAI | None = None) -> None:
-        if OpenAI is None:
-            raise RuntimeError("The 'openai' package is required for OpenAI embeddings.")
         self.model_name = model
-        api_key = os.getenv("OPENAI_API_KEY")
-        self._client = client or OpenAI(api_key=api_key)
+        if client is None:
+            OpenAI = openai_client_class()
+            client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        self._client = client
 
     @classmethod
     def from_identifier(cls, identifier: str, client: OpenAI | None = None) -> OpenAIEmbeddingProvider:

@@ -5,14 +5,9 @@ from __future__ import annotations
 import hashlib
 from functools import lru_cache
 
-try:  # pragma: no cover - optional dependency
-    import tiktoken
-except ImportError:  # pragma: no cover
-    tiktoken = None  # type: ignore
-
 
 def estimate_tokens(text: str, encoding: str = "cl100k_base") -> int:
-    """Estimate token count for *text* using tiktoken when available."""
+    """Estimate token count for *text* using the optional tiktoken encoder."""
 
     if not text:
         return 0
@@ -33,8 +28,12 @@ def estimate_tokens(text: str, encoding: str = "cl100k_base") -> int:
 
 @lru_cache(maxsize=4)
 def _get_encoder(name: str):
-    if tiktoken is None:
-        return None
+    try:
+        import tiktoken
+    except ModuleNotFoundError as exc:
+        if exc.name != "tiktoken":
+            raise
+        raise RuntimeError("Token estimation requires pip install 'alignmenter[tokenizer]'.") from exc
     try:
         return tiktoken.get_encoding(name)
     except Exception:  # pragma: no cover - invalid encoding name

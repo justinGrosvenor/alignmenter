@@ -25,21 +25,21 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
 ]
-# Core install is lightweight: no torch, no scikit-learn. The default scoring
-# path (hashed embeddings + LLM judge + keyword safety) runs on these alone.
-# Heavy local-model dependencies live in the optional [ml] and [calibrate] extras.
+# Recorded evaluations and deterministic scoring work offline.
 dependencies = [
   "typer>=0.12,<1",
   "pydantic>=2.5,<3",
   "pydantic-settings>=2,<3",
-  "openai>=1.40,<3",
-  "anthropic>=0.40,<1",
   "pyyaml>=6,<7",
-  "tiktoken>=0.7,<1",
   "requests>=2.32,<3",
 ]
 
 [project.optional-dependencies]
+openai = ["openai>=1.40,<3"]
+anthropic = ["anthropic>=0.40,<1"]
+tokenizer = ["tiktoken>=0.7,<1"]
+# Restore the previous default install without local model dependencies.
+compat = ["alignmenter[openai,anthropic,tokenizer]"]
 # Local embeddings (sentence-transformers) + offline safety classifier (transformers).
 # This is the only extra that pulls in torch.
 ml = [
@@ -55,16 +55,16 @@ calibrate = [
 # Back-compat alias: the offline safety classifier ships in [ml].
 safety = ["alignmenter[ml]"]
 # Everything runtime-optional in one shot.
-all = ["alignmenter[ml,calibrate]"]
+all = ["alignmenter[compat,ml,calibrate]"]
 dev = [
-  "alignmenter[ml,calibrate]",
+  "alignmenter[all]",
   "pytest>=8",
   "pytest-cov",
   "ruff>=0.6",
   "build",
   "twine",
 ]
-test = ["pytest>=8", "pytest-cov", "ruff>=0.6", "build", "twine"]
+test = ["alignmenter[openai]", "pytest>=8", "pytest-cov", "ruff>=0.6", "build", "twine"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9,<10"]
 
 [project.urls]
@@ -74,7 +74,7 @@ Documentation = "https://github.com/justinGrosvenor/alignmenter"
 "Bug Tracker" = "https://github.com/justinGrosvenor/alignmenter/issues"
 
 [project.scripts]
-alignmenter = "alignmenter.cli:app"
+alignmenter = "alignmenter:_main"
 
 [tool.setuptools]
 include-package-data = true

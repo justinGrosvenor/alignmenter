@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from typing import Protocol
 
+from alignmenter.providers._optional import MissingExtraError
 from alignmenter.schemas.evaluation import JudgeContract, JudgeReply, JudgeRequest
 from alignmenter.schemas.execution import content_digest
 
@@ -54,12 +55,16 @@ class ChatCompletionJudge:
             if not isinstance(response_schema, dict) or response_schema.get("type") != "object":
                 raise ValueError("response_schema must describe a JSON object")
             content_digest(response_schema)  # Reject non-JSON/non-finite configuration before dispatch.
+        try:
+            sdk_version = version("openai")
+        except PackageNotFoundError as exc:
+            raise MissingExtraError("openai") from exc
         self._client = client.with_options(max_retries=0, timeout=timeout)
         self._model, self._tokens, self._json_mode = model, max_completion_tokens, json_mode
         self._schema = deepcopy(response_schema)
         configuration = {
             "adapter": "chat-completion-v1", "model": model, "deployment_revision": revision,
-            "sdk_version": version("openai"),
+            "sdk_version": sdk_version,
             "organization": getattr(self._client, "organization", None),
             "project": getattr(self._client, "project", None),
             # Persist only the digest; endpoint URLs may contain private routing details.

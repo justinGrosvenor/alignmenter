@@ -4,17 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-try:  # pragma: no cover - import guard
-    from anthropic import Anthropic  # type: ignore
-except ImportError:  # pragma: no cover - handled at runtime
-    Anthropic = None  # type: ignore
+from alignmenter import get_settings
+
+from ._optional import anthropic_client_class
+from .base import ChatResponse, parse_provider_model
 
 if TYPE_CHECKING:  # pragma: no cover
     from anthropic import Anthropic as _Anthropic
-
-from alignmenter.config import get_settings
-
-from .base import ChatResponse, parse_provider_model
 
 
 class AnthropicProvider:
@@ -27,10 +23,7 @@ class AnthropicProvider:
         if client is not None:
             self._client = client
         else:
-            if Anthropic is None:
-                raise RuntimeError(
-                    "The 'anthropic' package is required for AnthropicProvider. Install with 'pip install anthropic'."
-                )
+            Anthropic = anthropic_client_class()
             settings = get_settings()
             self._client = Anthropic(api_key=settings.anthropic_api_key)
 

@@ -6,21 +6,13 @@ import json
 import os
 from typing import TYPE_CHECKING
 
-try:  # pragma: no cover
-    from openai import OpenAI
-except ImportError:  # pragma: no cover
-    OpenAI = None  # type: ignore
-
-try:  # pragma: no cover
-    from anthropic import Anthropic
-except ImportError:  # pragma: no cover
-    Anthropic = None  # type: ignore
-
-if TYPE_CHECKING:  # pragma: no cover
-    from anthropic import Anthropic as _Anthropic
-
-from alignmenter.config import get_settings
+from alignmenter import get_settings
+from alignmenter.providers._optional import anthropic_client_class, openai_client_class
 from alignmenter.providers.base import JudgeProvider, parse_provider_model
+
+if TYPE_CHECKING:
+    from anthropic import Anthropic as _Anthropic
+    from openai import OpenAI
 
 
 def _parse_score(content: str) -> float:
@@ -74,8 +66,7 @@ class OpenAIJudge(JudgeProvider):
             self._client = client
         else:
             # Create real client - requires openai package and API key
-            if OpenAI is None:
-                raise RuntimeError("The 'openai' package is required for OpenAI judges.")
+            OpenAI = openai_client_class()
             settings = get_settings()
             api_key = settings.openai_api_key or os.getenv("OPENAI_API_KEY")
             if not api_key:
@@ -160,8 +151,7 @@ class AnthropicJudge(JudgeProvider):
             self._client = client
         else:
             # Create real client - requires anthropic package and API key
-            if Anthropic is None:
-                raise RuntimeError("The 'anthropic' package is required for Anthropic judges.")
+            Anthropic = anthropic_client_class()
             settings = get_settings()
             api_key = settings.anthropic_api_key or os.getenv("ANTHROPIC_API_KEY")
             if not api_key:
@@ -253,8 +243,7 @@ class LocalJudge(OpenAIJudge):
     def __init__(self, base_url: str, model: str, client: OpenAI | None = None) -> None:
         self.base_url = base_url
         if client is None:
-            if OpenAI is None:
-                raise RuntimeError("The 'openai' package is required for local judges.")
+            OpenAI = openai_client_class()
             api_key = (
                 os.getenv("ALIGNMENTER_LOCAL_API_KEY")
                 or os.getenv("OPENAI_API_KEY")
