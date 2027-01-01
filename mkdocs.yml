@@ -65,6 +65,7 @@ nav:
       - Quick Start: getting-started/quickstart.md
       - Core Concepts: getting-started/concepts.md
   - Guides:
+      - Local Evaluation SOP: guides/local-evaluation.md
       - Application Release Workflow: guides/release-workflow.md
       - Durable Runs: guides/durable-runs.md
       - Capture and Resume: guides/capture-recovery.md

@@ -5,6 +5,14 @@ All notable changes to Alignmenter are documented here. This project adheres to
 
 ## [0.3.9] — Unreleased
 
+- Add [local corpus evaluation](docs/guides/local-evaluation.md), role-scoped
+  stdio tools, explicit loopback inference, durable receipts and paired review.
+- Move hosted clients and the tokenizer into extras. Install `alignmenter[compat]`
+  to restore previous dependencies. Retire outdated examples and case studies.
+- Preserve failed captures and gate identities. Reject stale comparisons.
+  Regenerate older comparison payloads before gating. Historical results
+  retain their original evaluator versions.
+
 - Add optional [offline scorecard details](docs/guides/slack-preview.md) from
   saved evaluations with a bounded v1 aggregate and `slack-preview` command.
 - Bind per-record rubrics to their own user turns. Blank or unfinished final

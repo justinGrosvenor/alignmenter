@@ -32,6 +32,11 @@ Quote bracketed requirements so your shell does not expand them.
 
 | Extra | Purpose |
 | --- | --- |
+| `[mcp]` | Interactive stdio server for the [local evaluation SOP](../guides/local-evaluation.md) |
+| `[openai]` | OpenAI-compatible adapters and gateway rubric grading |
+| `[anthropic]` | Anthropic adapters |
+| `[tokenizer]` | Token estimation with tiktoken |
+| `[compat]` | Restore all three dependencies previously included in the core |
 | `[test]` | Core tests, Ruff, build, and distribution validation without ML extras |
 | `[docs]` | MkDocs and Material documentation builds |
 | `[ml]` | torch, sentence-transformers, and transformers for local embeddings/safety |

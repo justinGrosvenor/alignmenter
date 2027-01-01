@@ -29,6 +29,13 @@ This run fails with exit code **2**. Run the original command again to see a
 pass (**0**). An inconclusive check (**3**) means the evidence or review is
 incomplete. The example tests the release workflow with invented answers.
 
+## Grade a corpus locally
+
+Follow the [developer SOP](docs/guides/local-evaluation.md) to freeze a selection, collect answers,
+grade with a signed-in assistant over stdio or a local model, and resume from
+receipts. The optional `[mcp]` extra adds the interactive server. A remote client
+can receive the selected text. Use approved data only.
+
 ## Use your own data
 
 Edit the generated `suite.yaml` and `dataset.jsonl`. Supply recorded assistant
@@ -46,6 +53,10 @@ See [installation](https://docs.alignmenter.com/getting-started/installation/)
 for optional local models, calibration and development dependencies.
 
 ## Existing integrations
+
+For the previous hosted SDKs and tokenizer install `alignmenter[compat]`.
+Regenerate saved comparison files before using them as gates. Original
+evaluations remain readable.
 
 `alignmenter init`, `run`, `persona` and `calibrate` remain available. Their
 scores and per-scorer budgets have different semantics from suite evaluations.

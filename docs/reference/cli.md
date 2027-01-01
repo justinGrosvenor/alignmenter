@@ -2,7 +2,7 @@
 
 For a first evaluation, start with the [quickstart](../getting-started/quickstart.md).
 
-The CLI is organized into top-level commands plus four sub-command groups:
+The CLI includes top-level commands and five groups. Use `local`,
 `persona`, `dataset`, `import`, and `calibrate`. Run `alignmenter --help` or
 `alignmenter <group> --help` to see the same information from your terminal.
 
@@ -15,7 +15,8 @@ The CLI is organized into top-level commands plus four sub-command groups:
     - `pip install "alignmenter[calibrate]"` – the numeric calibration pipeline
       (`calibrate bounds`, `calibrate optimize`, `calibrate validate`).
 
-    Commands that require an extra are flagged below.
+    Hosted adapters require `[openai]` or `[anthropic]`. Install `[compat]` to
+    restore both SDKs and the tokenizer from earlier installations.
 
 ---
 
@@ -23,6 +24,9 @@ The CLI is organized into top-level commands plus four sub-command groups:
 
 | Command | Purpose | Requires |
 | --- | --- | --- |
+| [`local`](../guides/local-evaluation.md) | Plan, prepare, collect, seal, grade, review and compare local runs | Core |
+| `alignmenter-mcp` | Separate stdio command scoped to a run and stage | `[mcp]` |
+| `rubric-grade` | Grade via a configured gateway | `[openai]` |
 | `init` | Interactive setup of credentials, defaults, and a starter run config | — |
 | `run` | Execute an evaluation run | `[ml]` for local embeddings |
 | `status` | Inspect committed execution state | — |

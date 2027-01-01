@@ -345,69 +345,82 @@ class RunStore:
     def commit_record(
         self, turn: PlannedTurn, record: JsonObject, observation: Observation | None = None
     ) -> None:
+        with self._connection(write=True) as db:
+            self._commit_record(db, turn, record, observation)
+
+    def commit_recorded(self, rows: Iterator[tuple[PlannedTurn, Observation | None]]) -> None:
+        """Import a frozen stream atomically without a disk sync per source line."""
+        with self._connection(write=True) as db:
+            for turn, observation in rows:
+                if turn.generate:
+                    raise ValueError("Batch import requires recorded inputs")
+                self._commit_record(db, turn, turn.record, observation)
+
+    def _commit_record(
+        self, db: sqlite3.Connection, turn: PlannedTurn, record: JsonObject,
+        observation: Observation | None,
+    ) -> None:
         payload = json.dumps(record, ensure_ascii=False, allow_nan=False)
         observed_json = observation.model_dump_json() if observation is not None else None
-        with self._connection(write=True) as db:
-            state = RunRecord.model_validate_json(
-                db.execute("SELECT payload FROM run_state").fetchone()[0]
-            )
-            if state.status != ExecutionStatus.RUNNING or state.phase != RunPhase.CAPTURE:
-                raise ValueError("Run is not accepting captured records")
-            if self._planned(db, turn.stream, turn.ordinal) != turn:
-                raise ValueError("Record does not match the frozen plan")
-            if (turn.role == "assistant") != (observation is not None):
-                raise ValueError("Assistant records require exactly one observation")
-            if not turn.generate and record != turn.record:
-                raise ValueError("Recorded input must be preserved unchanged")
-            if record.get("session_id") != turn.session_id:
-                raise ValueError("Captured record belongs to a different session")
-            if observation is not None:
-                if (observation.stream, observation.ordinal) != (turn.stream, turn.ordinal):
-                    raise ValueError("Observation belongs to a different turn")
-                if (observation.origin == "generated") != turn.generate:
-                    raise ValueError("Observation origin disagrees with the frozen plan")
-                expected_text = observation.text.strip() if turn.generate else observation.text
-                if record.get("text", "") != expected_text:
-                    raise ValueError("Transcript text disagrees with its observation")
-                metadata = record.get("metadata") or {}
-                metadata = metadata if isinstance(metadata, dict) else {}
-                if (
-                    metadata.get("context") != observation.context
-                    or metadata.get("usage") != observation.usage
-                ):
-                    raise ValueError("Transcript evidence disagrees with its observation")
-                if observation.attempt_id is not None:
-                    attempt = self._attempt(db, observation.attempt_id)
-                    if (attempt.stream, attempt.ordinal) != (
-                        turn.stream,
-                        turn.ordinal,
-                    ) or attempt.status != ExecutionStatus.RUNNING:
-                        raise ValueError("Observation has no active matching attempt")
-                    finished = Attempt.model_validate(
-                        {
-                            **attempt.model_dump(),
-                            "status": ExecutionStatus.SUCCEEDED,
-                            "finished_at": utc_now(),
-                        }
-                    )
-                    db.execute(
-                        "UPDATE attempts SET payload=? WHERE id=?",
-                        (finished.model_dump_json(), str(attempt.id)),
-                    )
-                db.execute(
-                    "INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?)",
-                    (
-                        str(observation.id),
-                        turn.stream,
-                        turn.ordinal,
-                        str(observation.attempt_id) if observation.attempt_id else None,
-                        observed_json,
-                        content_digest(observation.model_dump(mode="json")),
-                    ),
+        state = RunRecord.model_validate_json(
+            db.execute("SELECT payload FROM run_state").fetchone()[0]
+        )
+        if state.status != ExecutionStatus.RUNNING or state.phase != RunPhase.CAPTURE:
+            raise ValueError("Run is not accepting captured records")
+        if self._planned(db, turn.stream, turn.ordinal) != turn:
+            raise ValueError("Record does not match the frozen plan")
+        if (turn.role == "assistant") != (observation is not None):
+            raise ValueError("Assistant records require exactly one observation")
+        if not turn.generate and record != turn.record:
+            raise ValueError("Recorded input must be preserved unchanged")
+        if record.get("session_id") != turn.session_id:
+            raise ValueError("Captured record belongs to a different session")
+        if observation is not None:
+            if (observation.stream, observation.ordinal) != (turn.stream, turn.ordinal):
+                raise ValueError("Observation belongs to a different turn")
+            if (observation.origin == "generated") != turn.generate:
+                raise ValueError("Observation origin disagrees with the frozen plan")
+            expected_text = observation.text.strip() if turn.generate else observation.text
+            if record.get("text", "") != expected_text:
+                raise ValueError("Transcript text disagrees with its observation")
+            metadata = record.get("metadata") or {}
+            metadata = metadata if isinstance(metadata, dict) else {}
+            if (
+                metadata.get("context") != observation.context
+                or metadata.get("usage") != observation.usage
+            ):
+                raise ValueError("Transcript evidence disagrees with its observation")
+            if observation.attempt_id is not None:
+                attempt = self._attempt(db, observation.attempt_id)
+                if (attempt.stream, attempt.ordinal) != (
+                    turn.stream,
+                    turn.ordinal,
+                ) or attempt.status != ExecutionStatus.RUNNING:
+                    raise ValueError("Observation has no active matching attempt")
+                finished = Attempt.model_validate(
+                    {
+                        **attempt.model_dump(),
+                        "status": ExecutionStatus.SUCCEEDED,
+                        "finished_at": utc_now(),
+                    }
                 )
-                self._event(db, "observation_committed", str(observation.id))
-            db.execute("INSERT INTO records VALUES (?, ?, ?)", (turn.stream, turn.ordinal, payload))
-
+                db.execute(
+                    "UPDATE attempts SET payload=? WHERE id=?",
+                    (finished.model_dump_json(), str(attempt.id)),
+                )
+            db.execute(
+                "INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(observation.id),
+                    turn.stream,
+                    turn.ordinal,
+                    str(observation.attempt_id) if observation.attempt_id else None,
+                    observed_json,
+                    content_digest(observation.model_dump(mode="json")),
+                ),
+            )
+            self._event(db, "observation_committed", str(observation.id))
+        db.execute("INSERT INTO records VALUES (?, ?, ?)", (turn.stream, turn.ordinal, payload))
     def transcripts(self, stream: Stream = "primary") -> list[JsonObject]:
         return list(self.committed_records(stream).values())
 

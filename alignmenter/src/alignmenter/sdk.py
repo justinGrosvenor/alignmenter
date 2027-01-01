@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         qualification_report,
     )
     from alignmenter.execution.suite import load_suite, run_suite
+    from alignmenter.local_run import LocalRun, open_local, plan_local, prepare_local
     from alignmenter.providers.base import ChatResponse
     from alignmenter.providers.callable import CallableProvider, CaptureTarget
     from alignmenter.providers.durable_judge import CallableJudge, ChatCompletionJudge
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
     from alignmenter.schemas.suite import SuiteSpec
 
 _MODULES = {
+    "alignmenter.local_run": ("LocalRun", "open_local", "plan_local", "prepare_local"),
     "alignmenter.evaluators.custom": ("DeterministicEvaluator", "EvaluatorContext"),
     "alignmenter.execution.archive": ("export_archive", "import_archive"),
     "alignmenter.execution.comparison": ("compare_saved",),
@@ -66,6 +68,7 @@ _MODULES = {
 _EXPORTS = {name: module for module, names in _MODULES.items() for name in names}
 
 __all__ = [
+    "LocalRun", "open_local", "plan_local", "prepare_local",
     "CallableJudge", "CallableProvider", "CaptureTarget", "ChatCompletionJudge", "ChatResponse", "Criterion",
     "CustomAssessment", "DeterministicEvaluator", "EvaluationSpec", "EvaluatorContext", "EvaluatorDescriptor",
     "GatePolicy", "JudgeBudget", "JudgeContract", "JudgeReply", "JudgeRequest", "MetricDescriptor", "MetricGate",

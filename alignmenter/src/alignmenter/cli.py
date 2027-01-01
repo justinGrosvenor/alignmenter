@@ -19,6 +19,7 @@ import typer
 
 from alignmenter import get_settings
 from alignmenter.dataset_cli import register_dataset_commands
+from alignmenter.local_cli import register_local_commands
 from alignmenter.release_cli import register_release_commands
 from alignmenter.rubric_grade_cli import register_rubric_grade_command
 
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 
 app = typer.Typer(help="Alignmenter — audit your model's alignment signals.")
 register_release_commands(app)
+register_local_commands(app)
 register_rubric_grade_command(app)
 
 persona_app = typer.Typer(help="Persona helper commands.")
