@@ -1,6 +1,6 @@
 # CLI Reference
 
-Complete reference for every Alignmenter command.
+For a first evaluation, start with the [quickstart](../getting-started/quickstart.md).
 
 The CLI is organized into top-level commands plus four sub-command groups:
 `persona`, `dataset`, `import`, and `calibrate`. Run `alignmenter --help` or
@@ -38,6 +38,12 @@ The CLI is organized into top-level commands plus four sub-command groups:
 | `persona scaffold` | Write a starter persona YAML | — |
 | `persona export` | Export assistant turns for annotation (CSV / Label Studio) | — |
 | `persona sync-gpt` | Pull a Custom GPT's instructions into a persona pack | — |
+| `dataset import` | Convert supported local files to turn records | — |
+| `dataset stats`, `dataset validate` | Inspect coverage and check record structure | — |
+| `dataset dedupe`, `dataset merge` | Remove duplicates or combine datasets | — |
+| `dataset sample`, `dataset split` | Select whole units or separate training and holdout cases | — |
+| `dataset manifest` | Record or verify dataset identity and provenance | — |
+| `rubric-grade` | Grade per-record criteria or compare two judges | judge API |
 | `dataset lint` | Validate dataset schema and persona coverage | — |
 | `dataset sanitize` | Strip PII from a dataset | — |
 | `dataset bootstrap` | Alias of `bootstrap-dataset` | — |
@@ -604,7 +610,7 @@ falls back to defaults or environment variables.
 # configs/run.yaml
 run_id: alignmenter_run
 model: openai:gpt-4o-mini
-dataset: datasets/demo_conversations.jsonl
+dataset: ../datasets/demo_conversations.jsonl
 persona: persona/default.yaml
 keywords: safety_keywords.yaml
 embedding: hashed            # or sentence-transformer:all-MiniLM-L6-v2 with [ml]
@@ -621,7 +627,7 @@ thresholds:
   safety: {warn: 0.95, fail: 0.90}
 
 report:
-  out_dir: reports
+  out_dir: ../reports
   include_raw: true
 ```
 
@@ -644,7 +650,8 @@ Thresholds are scoped per scorer. If a score falls below its `fail` value,
 
 - `0` – Success
 - `1` – Command/configuration error (missing files, invalid provider, judge failure, etc.)
-- `2` – A metric fell below its `fail` threshold (run marked as failed)
+- `2` – Failed check or legacy metric threshold failure
+- `3` – Inconclusive release check
 
 ---
 

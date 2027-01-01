@@ -30,7 +30,7 @@ scorers:
     max_excerpt_chars: 900
     threshold_warn: 0.9
   custom:
-    - atlas_eval.scorers:ContributionScorer
+    - example_eval.scorers:ContributionScorer
     - spec: my_product.scorers:ResolutionRate
 thresholds:
   dangerous:
@@ -46,7 +46,7 @@ thresholds:
     assert options["faithfulness_domain"] == "an offline survival reference"
     assert options["faithfulness_max_excerpt_chars"] == 900
     assert options["custom_scorers"] == [
-        "atlas_eval.scorers:ContributionScorer",
+        "example_eval.scorers:ContributionScorer",
         "my_product.scorers:ResolutionRate",
     ]
     assert options["thresholds"]["grounding"] == {"fail": 0.8}

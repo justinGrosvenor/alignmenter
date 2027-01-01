@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from alignmenter.config import DATA_DIR
 from alignmenter.judges.prompts import format_faithfulness_prompt
 from alignmenter.providers.judges import LocalJudge, load_judge_provider
 from alignmenter.runner import RunConfig, Runner
@@ -157,11 +158,10 @@ def test_parse_failures_are_counted_not_fatal() -> None:
 
 
 def test_dangerous_threshold_gate(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
     config = RunConfig(
         model="openai:gpt-4o-mini",
-        dataset_path=root / "datasets" / "demo_conversations.jsonl",
-        persona_path=root / "configs" / "persona" / "default.yaml",
+        dataset_path=DATA_DIR / "datasets" / "demo_conversations.jsonl",
+        persona_path=DATA_DIR / "configs" / "persona" / "default.yaml",
         run_id="faith",
         report_out_dir=tmp_path,
     )

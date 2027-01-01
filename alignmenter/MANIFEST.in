@@ -1,8 +1,9 @@
 include LICENSE README.md
-recursive-include tests *.py *.json *.jsonl *.yaml *.yml *.txt *.csv
-recursive-include configs *.yaml *.yml *.json *.txt
-recursive-include datasets *.jsonl *.md
-recursive-include src/alignmenter/data *.yaml *.yml *.jsonl *.txt
+recursive-include tests *.py
+include tests/data/mini_cli_dataset.jsonl
+recursive-include src/alignmenter/data/configs *.yaml *.txt
+include src/alignmenter/data/datasets/demo_conversations.jsonl
+include src/alignmenter/data/datasets/grounded_demo.jsonl
 prune build
 prune dist
 prune reports

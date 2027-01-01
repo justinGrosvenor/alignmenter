@@ -2,7 +2,7 @@
 
 0.3 adds a durable application evaluation workflow alongside the existing persona
 toolkit. Python 3.10–3.14 are supported for the core package. `alignmenter --version`,
-`alignmenter.__version__`, and distribution metadata now agree on `0.3.0`.
+`alignmenter.__version__`, and distribution metadata report the same installed version.
 
 ## Choose the durable path for new integrations
 
@@ -70,8 +70,11 @@ models on first use. The durable coordinator uses local POSIX file leases; Windo
 durable execution and shared/network-filesystem coordination are not supported in
 this release. Core release validation covers macOS locally and Linux in CI.
 
-Atlas's preserved failures and draft commitments ship as integration fixtures in the
-repository. Actual judge qualification still requires model outputs and independent
-product-owner labels. AverCare needs a selected workflow before application-specific
-qualification. Physical-device replay, session/set evaluators, distributed budgets,
-hosted review, and automatic optimization remain roadmap work.
+## Workspace files
+
+The package ships its sample configs, persona and datasets under
+`alignmenter/src/alignmenter/data/` in a source checkout. To create editable
+copies, run `alignmenter init` from a new workspace. It writes
+`configs/run.yaml`, `configs/persona/default.yaml`, `configs/safety_keywords.yaml`
+and `datasets/demo_conversations.jsonl`. Keep any custom files in your own
+workspace. Paths in a run YAML resolve relative to that file.

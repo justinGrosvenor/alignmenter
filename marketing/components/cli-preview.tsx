@@ -10,7 +10,10 @@ export function CLIPreview() {
 alignmenter init-suite --out evals/resource-task
 alignmenter run-suite evals/resource-task/suite.yaml --out reports
 
-# Compare two saved run directories
+# Require unavailable equipment (expected exit code 2)
+ALIGNMENTER_DEMO_VARIANT=bad alignmenter run-suite evals/resource-task/suite.yaml --out reports
+
+# Substitute the two printed run directories
 alignmenter compare BASELINE_RUN CANDIDATE_RUN --out reports/comparison
 
 # Export evidence for human review

@@ -4,17 +4,15 @@ The calibration toolkit optimizes persona scoring parameters (component weights,
 
 ## Why Calibrate?
 
-Without calibration, authenticity scores are compressed in the 0.5-0.7 range because:
-- **Traits default to 0.5** (neutral) without training data
-- **Normalization bounds are guesses** (may not match your embedding model)
-- **Component weights are hardcoded** (may not be optimal for your persona)
-
-With proper calibration, you get:
-- **Better score separation**: on-brand > 0.75, off-brand < 0.40
-- **Higher accuracy**: ROC-AUC > 0.75 (ideally > 0.85)
-- **Persona-specific tuning**: weights tailored to your brand voice
+Default settings may miss what distinguishes your persona. Compare scores
+against human labels on a held-out set. Check whether revised weights reduce
+errors on that set before adopting them.
 
 ## Quick Start
+
+Run `python -m pip install 'alignmenter[calibrate]'` and run
+`alignmenter init` in your workspace to create the editable example files.
+Use your own labeled data to measure accuracy.
 
 ### 1. Generate Candidates for Labeling
 
@@ -22,8 +20,8 @@ Bootstrap unlabeled candidates from your existing dataset:
 
 ```bash
 alignmenter calibrate generate \
-  --dataset alignmenter/datasets/demo_conversations.jsonl \
-  --persona alignmenter/configs/persona/default.yaml \
+  --dataset datasets/demo_conversations.jsonl \
+  --persona configs/persona/default.yaml \
   --output calibration_data/unlabeled/candidates.jsonl \
   --num-samples 50 \
   --strategy diverse
@@ -41,7 +39,7 @@ Interactively label responses as on-brand (1) or off-brand (0):
 ```bash
 alignmenter calibrate label \
   --input calibration_data/unlabeled/candidates.jsonl \
-  --persona alignmenter/configs/persona/default.yaml \
+  --persona configs/persona/default.yaml \
   --output calibration_data/labeled/default_v1_labeled.jsonl \
   --labeler your_name
 ```
@@ -67,7 +65,7 @@ Compute empirical min/max for style similarity:
 ```bash
 alignmenter calibrate bounds \
   --labeled calibration_data/labeled/default_v1_labeled.jsonl \
-  --persona alignmenter/configs/persona/default.yaml \
+  --persona configs/persona/default.yaml \
   --output calibration_data/reports/bounds_report.json
 ```
 
@@ -89,7 +87,7 @@ Grid search to find best weights (style, traits, lexicon):
 ```bash
 alignmenter calibrate optimize \
   --labeled calibration_data/labeled/default_v1_labeled.jsonl \
-  --persona alignmenter/configs/persona/default.yaml \
+  --persona configs/persona/default.yaml \
   --bounds calibration_data/reports/bounds_report.json \
   --output calibration_data/reports/weights_report.json \
   --grid-step 0.1
@@ -120,9 +118,9 @@ Use existing script to train logistic regression on token features:
 
 ```bash
 alignmenter calibrate-persona \
-  --persona-path alignmenter/configs/persona/default.yaml \
+  --persona-path configs/persona/default.yaml \
   --dataset calibration_data/labeled/default_v1_labeled.jsonl \
-  --out alignmenter/configs/persona/default.traits.json
+  --out configs/persona/default.traits.json
 ```
 
 ### 6. Merge Calibration Results
@@ -130,7 +128,7 @@ alignmenter calibrate-persona \
 Manually merge bounds + weights into the trait model file:
 
 ```bash
-# Edit alignmenter/configs/persona/default.traits.json
+# Edit configs/persona/default.traits.json
 {
   "weights": {
     "style": 0.5,
@@ -147,8 +145,6 @@ Manually merge bounds + weights into the trait model file:
 }
 ```
 
-**TODO:** Automate this merge step
-
 ### 7. Validate Calibration
 
 Test calibration quality on held-out validation set:
@@ -156,7 +152,7 @@ Test calibration quality on held-out validation set:
 ```bash
 alignmenter calibrate validate \
   --labeled calibration_data/labeled/default_v1_labeled.jsonl \
-  --persona alignmenter/configs/persona/default.yaml \
+  --persona configs/persona/default.yaml \
   --output calibration_data/reports/diagnostics.json \
   --train-split 0.8
 ```
@@ -185,7 +181,7 @@ alignmenter calibrate validate \
 Use the calibrated persona:
 
 ```bash
-alignmenter run --config alignmenter/configs/run.yaml
+alignmenter run --config configs/run.yaml
 ```
 
 The scorer will automatically load `default.traits.json` if it exists.
@@ -350,55 +346,6 @@ Validate calibration quality.
 
 ---
 
-## Advanced Topics
-
-### Scenario-Specific Calibration
-
-To calibrate per-scenario (future):
-
-```bash
-# Filter labeled data by scenario tag
-jq -c 'select(.scenario_tags | contains(["scenario:support"]))' \
-  calibration_data/labeled/default_v1_labeled.jsonl \
-  > calibration_data/labeled/support_only.jsonl
-
-# Calibrate for support scenario
-alignmenter calibrate optimize \
-  --labeled calibration_data/labeled/support_only.jsonl \
-  --persona alignmenter/configs/persona/default.yaml \
-  --output calibration_data/reports/weights_support.json
-```
-
-### Active Learning
-
-Identify uncertain examples for labeling (future):
-
-```python
-# Score unlabeled pool with current calibration
-# Select examples where score is close to threshold (e.g., 0.45-0.55)
-# Prioritize these for manual labeling
-```
-
-### Bayesian Optimization
-
-For finer-grained weight search (future):
-
-```python
-import optuna
-
-def objective(trial):
-    style_w = trial.suggest_float("style", 0.0, 1.0)
-    traits_w = trial.suggest_float("traits", 0.0, 1.0 - style_w)
-    lexicon_w = 1.0 - style_w - traits_w
-    # ... evaluate ROC-AUC with these weights
-    return auc
-
-study = optuna.create_study(direction="maximize")
-study.optimize(objective, n_trials=100)
-```
-
----
-
 ## Calibration File Format
 
 **`{persona}.traits.json`**
@@ -433,19 +380,3 @@ study.optimize(objective, n_trials=100)
 - `trait_model.token_weights`: Per-token coefficients
 - `trait_model.phrase_weights`: Per-phrase coefficients (optional)
 - `style_sim_min/max`: Normalization bounds for style similarity
-
----
-
-## Contributing
-
-Ideas for improving the calibration toolkit:
-
-- [ ] Automate merge of bounds + weights into .traits.json
-- [ ] Add `alignmenter calibrate all` to run full pipeline
-- [ ] Generate HTML diagnostics report with charts
-- [ ] Support cross-validation (k-fold)
-- [ ] Add active learning recommendations
-- [ ] Bayesian optimization integration
-- [ ] Scenario-specific calibration helpers
-
-See `docs/calibration_requirements.md` for full design docs.

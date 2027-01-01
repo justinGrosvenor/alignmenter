@@ -36,7 +36,7 @@ def records(answer="Wait 60 seconds. [1]", *, context=None, question="How long s
     return [r for session in sessions for r in (
         {"session_id": session, "role": "user", "text": question},
         {"session_id": session, "role": "assistant", "text": answer,
-         "tags": ["wait", "overlap"], "persona_id": "atlas", "metadata": {"context": context}},
+         "tags": ["wait", "overlap"], "persona_id": "guide", "metadata": {"context": context}},
     )]
 
 
@@ -272,7 +272,7 @@ def test_mixed_evaluators_share_budget_and_reports_use_saved_results(tmp_path):
     report = evaluation_summary(run_dir, details=True)
     assert report["counts"] == {"met": 3, "budget_blocked": 1} and report["coverage"] == 0.75
     assert len(judge.calls) == 1 and RunStore(run_dir).observations() == observations
-    for group in (report, report["tags"]["overlap"], report["personas"]["atlas"], report["streams"]["primary"]):
+    for group in (report, report["tags"]["overlap"], report["personas"]["guide"], report["streams"]["primary"]):
         assert group["metrics"]["faithfulness.claim_support"]["denominator"] == 1
         assert group["metrics"]["grounding.quantity_traceability"]["denominator"] == 2
     before = store.path.read_bytes()

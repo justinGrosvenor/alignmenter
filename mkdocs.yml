@@ -66,6 +66,13 @@ nav:
       - Core Concepts: getting-started/concepts.md
   - Guides:
       - Application Release Workflow: guides/release-workflow.md
+      - Durable Runs: guides/durable-runs.md
+      - Capture and Resume: guides/capture-recovery.md
+      - Durable Evaluations: guides/durable-evaluations.md
+      - Grounding and Faithfulness: guides/grounding-faithfulness.md
+      - Recorded Conversations: guides/trajectory.md
+      - Offline Slack Preview: guides/slack-preview.md
+  - Compatibility:
       - Migrating to 0.3: guides/migration-0.3.md
       - Persona Configuration: guides/persona.md
       - Persona Annotation: persona_annotation.md
@@ -74,14 +81,6 @@ nav:
       - Offline Safety: offline_safety.md
       - LLM Judges: guides/llm-judges.md
       - RAG Evaluation: guides/rag-evaluation.md
-      - Durable Runs: guides/durable-runs.md
-      - Capture and Resume: guides/capture-recovery.md
-      - Durable Evaluations: guides/durable-evaluations.md
-      - Offline Slack Preview: guides/slack-preview.md
-      - Recorded Conversations: guides/trajectory.md
-      - Grounding and Faithfulness: guides/grounding-faithfulness.md
-  - Case Studies:
-      - Wendy's Twitter Voice: case-studies/wendys-twitter.md
   - Reference:
       - Python SDK: reference/sdk.md
       - CLI Commands: reference/cli.md

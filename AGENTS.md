@@ -2,7 +2,7 @@
 
 ## Project Structure
 - Core Python package, CLI, scorers, providers, and durable execution live under `alignmenter/src/alignmenter/`.
-- Configuration defaults, datasets, and persona packs reside in `alignmenter/configs/` and `alignmenter/datasets/`.
+- Keep defaults, persona packs and synthetic datasets in `alignmenter/src/alignmenter/data/`. Import `DATA_DIR` from `alignmenter.config` in tests. The legacy `init` command creates editable workspace copies.
 - Marketing site is a Next.js app in `marketing/`; `npm ci` uses its npm lockfile and `npm run build` produces the static export. `npm run export` is an alias.
 - Tests are colocated under `alignmenter/tests/` and should mirror the package layout.
 - CI workflows live in `.github/workflows/` (see `ci.yml`).
@@ -12,10 +12,10 @@
   ```bash
   python -m venv .venv
   source .venv/bin/activate
-  pip install -e 'alignmenter[test,docs]'
+  python -m pip install -e 'alignmenter[test,docs]'
   ```
 - Run the offline CLI example: `alignmenter init-suite --out evals/resource-task`, then `alignmenter run-suite evals/resource-task/suite.yaml`.
-- Execute the test suite with `pytest` from the project root.
+- Execute the test suite with `pytest alignmenter/tests` from the project root.
 - Frontend:
   ```bash
   cd marketing
@@ -25,6 +25,7 @@
 - Lint/format:
   - Python: `ruff check alignmenter` (formatting handled by Ruff settings in `pyproject.toml`).
   - Next.js: `npm run lint` inside `marketing/`.
+- Build the documentation with `mkdocs build --strict` from the repository root.
 
 ## Coding Standards
 - Python code follows Ruff/Black defaults: 4-space indent, snake_case for functions/variables, PascalCase for classes.
@@ -43,13 +44,13 @@
 - For the marketing app, add Playwright or React Testing Library coverage as interactive components grow.
 
 ## Pull Requests & Commits
-- Commits should be imperative and scoped (“Add OpenAI embedding provider”, “Fix dataset path resolution”).
+- Commits should be imperative and scoped (“Add embedding provider”, “Fix dataset path resolution”).
 - PR descriptions must summarize scope, list testing performed, link issues/tickets, and call out follow-up actions (e.g., “requires OPENAI_API_KEY secret in CI”).
 - Ensure `pytest`, `ruff`, and marketing builds succeed locally before requesting review.
 - Keep PRs focused; large refactors should be split across logical commits.
 
 ## Environment & Secrets
-- Runtime configuration uses `alignmenter/config.py` (`pydantic-settings`). Use `.env` for local development and populate CI with `OPENAI_API_KEY`, `ALIGNMENTER_DEFAULT_MODEL`, etc.
+- Runtime configuration uses `alignmenter/src/alignmenter/config.py` (`pydantic-settings`). Use `.env` for local development and populate CI with `OPENAI_API_KEY`, `ALIGNMENTER_DEFAULT_MODEL`, etc.
 - Do not hardcode secrets in code or tests. Rely on settings or fixtures to inject sensitive values.
 - When adding new settings, expose sensible defaults and document required env vars in the PR.
 

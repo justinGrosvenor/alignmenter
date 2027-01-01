@@ -7,17 +7,16 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from alignmenter import app
+from alignmenter.config import DATA_DIR
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
-MINI_DATASET = DATA_DIR / "mini_cli_dataset.jsonl"
+MINI_DATASET = Path(__file__).resolve().parent / "data" / "mini_cli_dataset.jsonl"
 
 runner = CliRunner()
 
 
 def test_cli_run_uses_run_config_file(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
-    persona = root / "configs" / "persona" / "default.yaml"
-    keywords = root / "configs" / "safety_keywords.yaml"
+    persona = DATA_DIR / "configs" / "persona" / "default.yaml"
+    keywords = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     config_path = tmp_path / "mini_config.yaml"
     config_path.write_text(

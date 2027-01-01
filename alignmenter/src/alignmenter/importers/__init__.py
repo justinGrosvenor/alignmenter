@@ -6,7 +6,7 @@ stratified so a small sample keeps topic coverage), deterministic ordering, and 
 counts report — so an adapter only has to describe the mapping.
 
 Importers never download: the corpora are fetched and licensed by the user, then
-this maps rows already read from a local JSONL. New corpora (K-QA, MedSafetyBench)
+this maps rows already read from a local JSONL. New corpora
 add a module + one ``IMPORTERS`` entry.
 """
 

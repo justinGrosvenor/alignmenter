@@ -91,7 +91,7 @@ def test_one_run_budget_shared_by_criteria_reports_and_resume(tmp_path):
 
 def test_saved_verdict_survives_progress_failure_and_rebuilds_slices(tmp_path):
     records = [{"session_id": session, "turn_index": index, "role": role, "text": text,
-                "tags": ["scenario:one", "scenario:overlap"], "persona_id": "atlas"}
+                "tags": ["scenario:one", "scenario:overlap"], "persona_id": "guide"}
                for session in ("A", "B") for index, role, text in
                [(0, "user", "question"), (1, "assistant", f"answer-{session}")]]
     run_dir, judge = captured(tmp_path, records=records), Judge()
@@ -111,7 +111,7 @@ def test_saved_verdict_survives_progress_failure_and_rebuilds_slices(tmp_path):
     for _ in range(3):
         summary = evaluation_summary(run_dir)
         assert summary["tags"]["scenario:overlap"]["judged"] == 2
-        assert summary["personas"]["atlas"]["judged"] == 2
+        assert summary["personas"]["guide"]["judged"] == 2
     assert len(judge.calls) == 2
 
 

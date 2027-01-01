@@ -57,30 +57,18 @@ All notable changes to Alignmenter are documented here. This project adheres to
 
 ### Added
 
-- Decomposed rubric grading: `alignmenter rubric-grade <dataset> --judge <model>`
-  grades captured responses against per-record `metadata.rubrics` (as imported from
-  HealthBench) with ONE narrow "is this criterion met?" judge call per criterion —
-  making each judgment mechanical so a *cheap* gateway model can do it reliably.
-  Budget-capped by call count; HealthBench-style normalized scoring (awarded /
-  possible-positive points); a null/non-scalar verdict is excluded, never a silent
-  not-met. `--compare-judge <model>` runs an agreement check (per-criterion match
-  rate + Cohen's kappa) so the cheap judge is proven before it is trusted. New
-  `rubric_grade.py` + `rubric_grade_cli.py`; judge is any Vercel AI Gateway
-  `provider/model`, auth via `AI_GATEWAY_API_KEY`.
+- `alignmenter rubric-grade <dataset> --judge <model>` grades saved answers
+  against `metadata.rubrics` with a separate call per criterion. Use
+  `--max-calls` to limit requests and `--compare-judge` to measure agreement.
+  Scores divide awarded points by possible positive points.
 
 ## [0.3.3] — 2026-09-17
 
 ### Added
 
-- Dataset importers on the `dataset` sub-app: `import <source> <input> --out`
-  adapts public eval corpora into Alignmenter turn records. First adapter:
-  **HealthBench** (OpenAI, MIT) — rows carry physician rubrics but no reference
-  answer, so each becomes a prompt session with the rubrics riding the final user
-  turn's `metadata` for a later rubric evaluator. Importers never download
-  (corpora are user-fetched/licensed); `--sample`/`--seed`/`--no-stratify`/
-  `--manifest`. Sampling is session-level and stratified by the source's axis so a
-  small sample keeps topic coverage; ids are deduped/disambiguated and selection is
-  input-order-invariant for a fixed seed. New `importers/` package.
+- `alignmenter dataset import` converts locally supplied rows to conversation
+  records and preserves user-turn rubrics. It supports seeded, stratified
+  sampling and optional manifests.
 - `dataset sample` — down-sample a dataset to N whole units (session|group|persona),
   optionally pre-filtered by tag (`--filter-tag`, repeatable OR). The change-aware
   selection primitive: a random seeded subset for regular runs, or
@@ -137,8 +125,6 @@ and gate CI using saved evidence.
 - Verified read-only run archives that cannot fork the original execution budget.
 - `init-suite`, `run-suite`, `check`, `compare`, review, qualification, promotion, and
   archive commands; installed offline resource-constraint example and CI rehearsal.
-- Atlas preserved-failure fixtures and draft application commitments, with provenance
-  and qualification limits recorded in the repository plans.
 
 ### Changed
 
@@ -165,7 +151,7 @@ and gate CI using saved evidence.
 ### Limits
 
 - Product judge qualification requires real outputs and independent owner labels;
-  draft Atlas fixtures and synthetic tests do not provide that qualification.
+  draft criteria and synthetic tests do not provide that qualification.
 - Durable execution uses local POSIX leases. Device replay, distributed scheduling and
   budgets, broader evaluator scopes, hosted review, and automatic optimization are deferred.
 

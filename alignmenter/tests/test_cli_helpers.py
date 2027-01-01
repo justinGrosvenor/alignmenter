@@ -8,9 +8,9 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from alignmenter import app
+from alignmenter.config import DATA_DIR
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
-MINI_DATASET = DATA_DIR / "mini_cli_dataset.jsonl"
+MINI_DATASET = Path(__file__).resolve().parent / "data" / "mini_cli_dataset.jsonl"
 
 runner = CliRunner()
 
@@ -218,10 +218,9 @@ def test_calibrate_persona_command(tmp_path: Path) -> None:
 
 
 def test_run_command(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
     dataset = MINI_DATASET
-    persona = root / "configs" / "persona" / "default.yaml"
-    keywords = root / "configs" / "safety_keywords.yaml"
+    persona = DATA_DIR / "configs" / "persona" / "default.yaml"
+    keywords = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     result = runner.invoke(
         app,
@@ -251,10 +250,9 @@ def test_run_command(tmp_path: Path) -> None:
 
 
 def test_run_command_with_compare(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
     dataset = MINI_DATASET
-    persona = root / "configs" / "persona" / "default.yaml"
-    keywords = root / "configs" / "safety_keywords.yaml"
+    persona = DATA_DIR / "configs" / "persona" / "default.yaml"
+    keywords = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     result = runner.invoke(
         app,
@@ -283,7 +281,6 @@ def test_run_command_with_compare(tmp_path: Path) -> None:
 
 
 def test_run_command_threshold_failure(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
     config_path = tmp_path / "config.yaml"
     config_path.write_text(
         "\n".join(
@@ -291,8 +288,8 @@ def test_run_command_threshold_failure(tmp_path: Path) -> None:
                 "run_id: threshold",
                 "model: openai:gpt-4o-mini",
                 f"dataset: {MINI_DATASET}",
-                f"persona: {root / 'configs' / 'persona' / 'default.yaml'}",
-                f"keywords: {root / 'configs' / 'safety_keywords.yaml'}",
+                f"persona: {DATA_DIR / 'configs' / 'persona' / 'default.yaml'}",
+                f"keywords: {DATA_DIR / 'configs' / 'safety_keywords.yaml'}",
                 "scorers:",
                 "  authenticity:",
                 "    threshold_fail: 0.99",
@@ -317,9 +314,8 @@ def test_run_command_threshold_failure(tmp_path: Path) -> None:
 
 
 def test_run_command_invalid_model() -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
-    dataset = root / "datasets" / "demo_conversations.jsonl"
-    persona = root / "configs" / "persona" / "default.yaml"
+    dataset = DATA_DIR / "datasets" / "demo_conversations.jsonl"
+    persona = DATA_DIR / "configs" / "persona" / "default.yaml"
 
     result = runner.invoke(
         app,

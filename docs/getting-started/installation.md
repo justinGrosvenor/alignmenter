@@ -3,11 +3,11 @@
 ## Install the package
 
 ```bash
-pip install alignmenter
+python -m pip install alignmenter
 alignmenter --version
 ```
 
-The 0.3 release reports `0.3.0`. The core supports Python 3.10–3.14 and does not
+The core supports Python 3.10–3.14 and does not
 require torch or scikit-learn. Durable execution uses a local POSIX coordinator;
 macOS and Linux are supported, while Windows and multi-host/network-filesystem
 coordination are outside the 0.3 support boundary.
@@ -22,8 +22,9 @@ source .venv/bin/activate
 pip install -e 'alignmenter[test,docs]'
 ```
 
-The package directory is `alignmenter/` inside the repository. Source installation
-also gives you the repository's application fixtures and case studies.
+The package directory is `alignmenter/` inside the repository. Both installation
+methods include the offline resource task and recorded conversation example.
+Use a fresh directory for the [quickstart](quickstart.md).
 
 ## Optional dependencies
 

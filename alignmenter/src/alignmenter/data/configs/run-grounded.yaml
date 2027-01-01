@@ -1,6 +1,7 @@
 # Evaluate a retrieval-augmented assistant: brand voice/safety/stability as usual, plus
 # whether its answers are in the passages it was shown and whether they are right.
 #
+# Copy the data directory into your workspace before running the configured judge.
 #   alignmenter run --config configs/run-grounded.yaml
 #
 # The provider must attach retrieval context to each answer (ChatResponse.context) — or the

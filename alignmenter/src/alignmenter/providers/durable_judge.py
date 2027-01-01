@@ -30,7 +30,7 @@ class CallableJudge:
 
 
 class ChatCompletionJudge:
-    """OpenAI-compatible text judge, including locally hosted Atlas evaluation models.
+    """OpenAI-compatible text judge, including locally hosted models.
 
     Uses an explicitly configured client, a finite timeout, and no retry/fallback.
     No implicit model or price lookup. Monetary bounds/actual pricing need a custom

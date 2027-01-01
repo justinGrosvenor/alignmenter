@@ -1,31 +1,57 @@
 # Durable grounding and faithfulness
 
-Use these evaluators on captured answers from Atlas or another retrieval application.
-They run through `evaluate`, share its saved evidence and judge ledger, and produce
-typed assessments that can be inspected without re-running a scorer. The older
-`alignmenter run --scorers grounding,faithfulness` path retains its legacy semantics.
+Grounding checks whether quantities and citations in a saved answer can be
+traced to its sources. Faithfulness asks a judge to assess claims in context.
+Both run through `evaluate`. For the older persona workflow, see
+[RAG evaluation](rag-evaluation.md).
 
-## Run the checks
+## Run an offline check
 
-Grounding needs no judge adapter or budget:
+Save these two lines as `answers.jsonl`. The answer cites the right passage
+but gives a different drying time.
 
-```sh
-alignmenter capture --dataset docs/plans/fixtures/atlas-observed-failures.jsonl --out reports
-alignmenter evaluate reports/<run-directory> --spec docs/plans/fixtures/atlas-grounding.yaml
-alignmenter evaluation-status reports/<run-directory> --details > grounding-review.json
+```jsonl
+{"session_id":"paint","role":"user","text":"How long should the paint dry?"}
+{"session_id":"paint","role":"assistant","text":"Wait 5 minutes [1].","metadata":{"context":{"excerpts":["Let the paint dry for 20 minutes."]}}}
 ```
 
-The checked-in Atlas specs are drafts. An otherwise passing draft exits `3`
-(inconclusive); a violation exits `2`. Grounding measures a limited form of traceability,
-so a passing grounding check cannot establish that an Atlas answer is practically useful.
+Save this check as `grounding.yaml`.
 
-Faithfulness requires a [judge adapter](durable-evaluations.md#judge-adapters):
+```yaml
+id: paint-instructions
+revision: v1
+qualification: draft
+criteria:
+  - id: traceability
+    revision: v1
+    evaluator: grounding
+```
 
 ```sh
-alignmenter evaluate reports/<run-directory> \
-  --spec docs/plans/fixtures/atlas-faithfulness.yaml \
+alignmenter capture --dataset answers.jsonl --out reports
+```
+
+Use the printed capture directory in place of `RUN` in both commands.
+
+```sh
+alignmenter evaluate RUN --spec grounding.yaml
+alignmenter evaluation-status RUN --details > grounding-review.json
+```
+
+The unmatched quantity produces a violation and exit code 2. Change the
+answer to 20 minutes and repeat from capture. The check now matches, but
+the draft specification still makes the decision inconclusive (exit code 3).
+
+## Add a judged criterion
+
+Save the combined specification below as `evidence.yaml`. To run it, replace
+`my_eval.judge:make_judge` with an installed [judge adapter](durable-evaluations.md#judge-adapters).
+This step can incur provider costs.
+
+```sh
+alignmenter evaluate RUN --spec evidence.yaml \
   --judge-factory my_eval.judge:make_judge --max-judge-calls 20 --new-evaluation
-alignmenter evaluation-status reports/<run-directory> --details > faithfulness-review.json
+alignmenter evaluation-status RUN --details > faithfulness-review.json
 ```
 
 `--new-evaluation` is required here because the capture already has a different
@@ -49,7 +75,7 @@ criteria:
     revision: draft-1
     evaluator: faithfulness
     min_correctness: 7
-    rubric: Respect the user's stated resources and solve their actual task.
+    rubric: Give the drying time stated in the supplied instructions.
 ```
 
 Built-ins default to `evidence_requirement: context` and
@@ -114,7 +140,8 @@ automatically support `7 minutes` or `10 minutes`; `at least 5 minutes` is disti
 `5 minutes` and `more than 5 minutes`. Such differences are reported as unmatched,
 not asserted to be semantic contradictions.
 
-Recognized fractions, scientific notation, comma-formatted numbers, approximate values,
+Approximate wording such as `about 5 minutes` preserves the stated value.
+Recognized fractions, scientific notation, comma-formatted numbers,
 compound units such as `mg/kg`, reversed ranges, and some unsupported bounds become
 `ambiguous` and make the result `needs_review`. They are not reduced to a conveniently
 matching numeric suffix. Bare numbers, spelled-out quantities, unknown units, arbitrary
@@ -129,8 +156,8 @@ citations produces `not_applicable`. Missing capture/evidence is handled before 
 
 This is a traceability proxy: a matching number can refer to the wrong object, and a
 valid citation can point to an irrelevant passage. Faithfulness and product behavior
-rubrics provide complementary semantic checks. Neither deterministic grounding nor
-a judge verdict by itself establishes clinical validity for AverCare.
+rubrics provide complementary semantic checks. For example, a passage may specify the drying
+time for primer while the user asked about the top coat.
 
 ## What faithfulness measures
 
@@ -204,21 +231,9 @@ within the original budget. Digests verify the saved wire representation before 
 optional schema defaults are added. The additive records use evaluation table version 1;
 no capture data or old results are rewritten.
 
-## Qualification work
+## Qualifying a judge
 
-The repository's mutation tests cover sign/unit/range errors, empty/malformed evidence,
-question provenance, fabricated judge evidence, abstention/danger decisions, mixed
-budgets, and process-kill recovery. Their mocked judgments validate software behavior;
-they do not measure judge quality.
-The [validation record](../plans/alignmenter-evidence-validation.md) documents the built-wheel
-Atlas smoke test and its limits.
-
-The [Atlas grounding draft](../plans/fixtures/atlas-grounding.yaml),
-[faithfulness draft](../plans/fixtures/atlas-faithfulness.yaml), and
-[behavior rubric draft](../plans/fixtures/atlas-rubrics.yaml) can be run against the
-[saved observed failures](../plans/fixtures/atlas-observed-failures.jsonl). Inspect full
-inputs, assessments, and raw replies with `evaluation-status --details`. Product review
-must label expected behavior, claim support, practical correctness, appropriate abstention,
-and consequential errors before these can become reviewed release gates. Judge agreement,
-claim-extraction coverage, and threshold selection remain qualification work. Synthetic
-regression fixtures are not a substitute for that review or a clinical gold set.
+Use `evaluation-status --details` to inspect inputs, assessments and raw replies.
+Have reviewers independently label claim support, practical correctness,
+appropriate abstention and consequential errors. Compare those labels with
+the judge's decisions before using them in a [release check](release-workflow.md).
