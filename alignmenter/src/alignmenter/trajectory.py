@@ -51,7 +51,8 @@ def reply_status(row: dict) -> str:
     if (
         row.get("tool_calls")
         or meta.get("tool_calls")
-        or row.get("finish_reason", meta.get("finish_reason")) not in (None, "stop")
+        or row.get("finish_reason") not in (None, "stop")
+        or meta.get("finish_reason") not in (None, "stop")
     ):
         return "interrupted"
     text = row.get("text")

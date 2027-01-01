@@ -436,3 +436,31 @@ def test_older_wire_inputs_still_verify_before_new_defaults_are_added(tmp_path):
 def test_builtin_configuration_rejects_ignored_or_invalid_options(kwargs):
     with pytest.raises(ValidationError):
         Criterion(id="x", revision="v1", **kwargs)
+
+
+@pytest.mark.parametrize("markers", ["**", "_ ~ `", "**\n\n**"])
+@pytest.mark.parametrize("field", ["claim", "citation"])
+def test_markdown_alone_cannot_prove_a_claim(field, markers):
+    bundle = evidence_bundle("**Rest**", {"excerpts": ["**Rest**"]},
+                             [{"role": "user", "content": "What now?", "source_id": "turn:0"}])
+    value = _faith_value([{
+        "text": markers if field == "claim" else "Rest", "status": "supported",
+        "evidence": [{"source_id": "passage:1", "quote": markers if field == "citation" else "Rest"}],
+    }])
+    with pytest.raises(ValueError, match="quote"):
+        assess_faithfulness(value, bundle, 7)
+
+
+def test_cached_marker_only_judgment_remains_invalid(tmp_path):
+    judge = Judge(lambda request: judgment(request, claims=[
+        {"text": "**", "status": "unsupported", "evidence": []},
+    ]))
+    source = captured(tmp_path, records=records())
+    destination = captured(tmp_path, records=records())
+    for run, sources in ((source, ()), (destination, (source,))):
+        evaluate_saved(run, builtin("faithfulness"), judge, budget=JudgeBudget(max_calls=1),
+                       judge_cache_sources=sources)
+        report = evaluation_summary(run, details=True)
+        assert report["counts"] == {"invalid": 1} and report["decision"] == "inconclusive"
+        assert report["manifest"]["evaluators"][0]["revision"] == "v2"
+    assert len(judge.calls) == 1

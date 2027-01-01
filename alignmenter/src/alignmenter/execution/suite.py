@@ -11,8 +11,7 @@ import yaml
 
 from alignmenter.evaluators.custom import BUILTINS, evaluator_registry, load_evaluators
 from alignmenter.evaluators.metrics import builtin_descriptor
-from alignmenter.execution.comparison import compare_saved
-from alignmenter.execution.evaluation import evaluate_saved, evaluation_summary
+from alignmenter.execution.evaluation import engine_revision, evaluate_saved, evaluation_summary
 from alignmenter.execution.gates import validate_policy
 from alignmenter.execution.recovery import resume_capture
 from alignmenter.providers.callable import CaptureTarget
@@ -72,12 +71,17 @@ def run_suite(path, *, out_dir=Path("reports"), resume=None):
         if suite.judge_budget is not None and suite.judge_budget.max_cost_micros is not None and judge.contract.max_cost_micros_per_call is None:
             raise ValueError("Monetary budgets require an adapter-declared cost upper bound")
     if suite.baseline is not None:
-        baseline = evaluation_summary(Path(suite.baseline), suite.baseline_evaluation_id, details=True)
+        baseline_id = suite.baseline_evaluation_id
+        if resume is not None and baseline_id is None:
+            frozen = RunStore(resume).manifest().suite
+            if frozen:
+                baseline_id = frozen["configuration"].get("baseline_evaluation_id")
+        baseline = evaluation_summary(Path(suite.baseline), baseline_id, details=True)
         expected_judge = judge.contract.model_dump(mode="json") if judge is not None else None
         if (baseline["spec"] != suite.evaluation.model_dump(mode="json") or baseline["judge"] != expected_judge
                 or baseline["manifest"]["evaluators"] != [d.model_dump(mode="json") for d in descriptors]
                 or baseline["manifest"]["package_version"] != version("alignmenter")
-                or baseline["manifest"]["engine_revision"] != "evaluators-v2"):
+                or baseline["manifest"]["engine_revision"] != engine_revision(suite.evaluation)):
             raise ValueError("Baseline evaluator configuration is incompatible; rescore it before running this suite")
         suite = SuiteSpec.model_validate({**suite.model_dump(mode="json"), "baseline_evaluation_id": baseline["evaluation_id"]})
     target = _factory(suite.target_factory) if suite.target_factory else None
@@ -115,9 +119,6 @@ def run_suite(path, *, out_dir=Path("reports"), resume=None):
     evaluation_id = evaluate_saved(run_dir, suite.evaluation, judge, budget=suite.judge_budget,
                                     evaluators=evaluators, new_evaluation=resume is not None,
                                     judge_cache_sources=tuple(Path(p) for p in suite.judge_cache_sources))
-    comparison = compare_saved(Path(suite.baseline), run_dir, baseline_id=suite.baseline_evaluation_id,
-                                candidate_id=evaluation_id) if suite.baseline else None
-    report = export_evaluation(run_dir, run_dir / "review", evaluation_id=evaluation_id,
-                               policy=suite.policy, comparison=comparison, force=True)
+    report = export_evaluation(run_dir, run_dir / "review", evaluation_id=evaluation_id, force=True)
     return {"run_dir": str(run_dir), "evaluation_id": str(evaluation_id), "decision": report["gate_report"]["decision"],
             "capture_error": capture_error, "artifacts": str(run_dir / "review")}

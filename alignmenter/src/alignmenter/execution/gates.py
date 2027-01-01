@@ -1,5 +1,6 @@
 """One saved-result gate decision for the CLI and every report format."""
 
+from alignmenter.execution.comparison import validate_comparison
 from alignmenter.schemas.gates import GatePolicy
 
 SYSTEM_METRICS = {"evaluation.coverage", "evaluation.met_rate"}
@@ -32,11 +33,18 @@ def _value(report, metric):
 def gate_report(report, policy: GatePolicy | None = None, *, comparison=None):
     from alignmenter.schemas.evaluation import EvaluationManifest
 
+    if comparison is not None:
+        validate_comparison(report, comparison)
+    elif policy and policy.regressions:
+        raise ValueError("Regression gates require a saved baseline comparison")
     policy = policy or GatePolicy()
     manifest = EvaluationManifest.model_validate(report["manifest"])
     validate_policy(policy, manifest.spec, manifest.evaluators)
     checks = [{"id": "evaluation", "decision": report["decision"],
                "reason": "All required outcomes and coverage, including the spec's qualification."}]
+    if report.get("capture_error"):
+        checks.append({"id": "capture", "decision": "inconclusive",
+                       "reason": "Capture did not finish. Resume capture before release."})
     for gate in policy.gates:
         selected = report
         if gate.criterion is not None:
@@ -53,9 +61,8 @@ def gate_report(report, policy: GatePolicy | None = None, *, comparison=None):
         if value is not None and metric["denominator"] >= gate.min_denominator:
             met = value >= gate.threshold if gate.operator == "at_least" else value <= gate.threshold
             decision = "pass" if met else "fail"
-        checks.append({**gate.model_dump(mode="json"), **metric, "decision": decision})
-    if policy.regressions and comparison is None:
-        raise ValueError("Regression gates require a saved baseline comparison")
+        checks.append({**gate.model_dump(mode="json"), "value": value,
+                       "denominator": metric["denominator"], "decision": decision})
     if comparison is not None:
         checks.append({"id": "comparison", "decision": comparison["decision"],
                        "reason": "Matched cases, common evaluator configuration, and paired coverage."})

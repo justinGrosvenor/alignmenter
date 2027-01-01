@@ -114,7 +114,9 @@ def render_junit(report):
             failure.text = _xml_text((result or {}).get("reason") or status)
     decision = report["gate_report"]["decision"]
     policy = ET.SubElement(suite, "testcase", name="release policy", classname="alignmenter.gates")
-    if decision != "pass":
+    if decision == "pass":
+        ET.SubElement(policy, "system-out").text = _xml_text(_pretty(report["gate_report"]["checks"]))
+    else:
         ET.SubElement(policy, "failure" if decision == "fail" else "error", message=decision).text = _xml_text(_pretty(report["gate_report"]))
     for name in ("failure", "error", "skipped"):
         suite.set({"failure": "failures", "error": "errors", "skipped": "skipped"}[name], str(len(suite.findall(f"testcase/{name}"))))
@@ -149,21 +151,25 @@ def write_artifacts(out_dir, artifacts, *, force=False):
 
 
 def export_evaluation(run_dir, out_dir, *, evaluation_id=None, policy=None, comparison=None, force=False):
-    from alignmenter.execution.comparison import compare_saved
+    from alignmenter.execution.comparison import compare_saved, evaluation_digest
     from alignmenter.execution.review import qualification_report
     from alignmenter.schemas.gates import GatePolicy
     from alignmenter.storage.runs import RunStore
 
     report = evaluation_summary(run_dir, evaluation_id, details=True)
-    if policy is None:
-        suite = RunStore(run_dir).manifest().suite
-        if suite is not None:
-            config = suite["configuration"]
-            policy = GatePolicy.model_validate(config["policy"])
-            if comparison is None and config.get("baseline") is not None:
-                comparison = compare_saved(config["baseline"], run_dir,
-                                           baseline_id=config.get("baseline_evaluation_id"),
-                                           candidate_id=report["evaluation_id"])
+    suite = RunStore(run_dir).manifest().suite
+    config = suite["configuration"] if suite else {}
+    supplied = comparison is not None
+    if policy is None and suite:
+        policy = GatePolicy.model_validate(config["policy"])
+        if not supplied and config.get("baseline") is not None:
+            comparison = compare_saved(config["baseline"], run_dir,
+                                       baseline_id=config.get("baseline_evaluation_id"),
+                                       candidate_id=report["evaluation_id"])
+    if supplied and config.get("baseline") is not None:
+        baseline = evaluation_summary(config["baseline"], config["baseline_evaluation_id"], details=True)
+        if not isinstance(comparison, dict) or evaluation_digest(baseline) != comparison.get("baseline_digest"):
+            raise ValueError("Saved comparison does not match the frozen baseline results")
     report["gate_report"] = gate_report(report, policy, comparison=comparison)
     report["comparison"] = comparison
     report["review"] = qualification_report(run_dir, report["evaluation_id"])

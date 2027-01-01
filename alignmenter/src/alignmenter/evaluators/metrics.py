@@ -25,8 +25,9 @@ def builtin_descriptor(evaluator):
     metrics = tuple(MetricDescriptor(id=name, revision="v1", aggregation=values[0], unit=values[1],
                                       direction=values[2], description=values[3])
                     for name, values in BUILTIN_METRICS.items() if name.startswith(evaluator + "."))
-    return EvaluatorDescriptor(id=evaluator, revision="v1", metrics=metrics,
-                               configuration_digest=content_digest({"evaluator": evaluator, "revision": "v1",
+    revision = "v2" if evaluator == "faithfulness" else "v1"
+    return EvaluatorDescriptor(id=evaluator, revision=revision, metrics=metrics,
+                               configuration_digest=content_digest({"evaluator": evaluator, "revision": revision,
                                                                    "metrics": [m.model_dump(mode="json") for m in metrics]}))
 
 

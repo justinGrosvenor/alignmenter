@@ -33,7 +33,11 @@ def _surface(text: str) -> str:
 
 
 def _contains(haystack: str, needle: str) -> bool:
-    return needle in haystack or _surface(needle) in _surface(haystack)
+    normalized = _surface(needle)
+    if not normalized.replace(_SEP, "").strip():
+        return False
+    return needle in haystack or normalized in _surface(haystack)
+
 
 FAITHFULNESS_SYSTEM = (
     "Assess the saved assistant answer against the user's actual question and visible retrieved passages. "

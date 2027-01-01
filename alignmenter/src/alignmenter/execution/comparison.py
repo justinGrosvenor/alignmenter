@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 
 from alignmenter.execution.evaluation import evaluation_summary
 from alignmenter.schemas.evaluation import EvaluationManifest
+from alignmenter.schemas.execution import content_digest
 from alignmenter.schemas.metrics import MetricDescriptor
 
 
@@ -94,6 +95,32 @@ def _metrics(pairs, descriptors, owners, *, seed, resamples):
     return result
 
 
+def evaluation_digest(report):
+    # Results can accumulate under the same evaluation UUID after an interruption.
+    # Exclude unrelated run-wide accounting and later human annotations.
+    return content_digest({key: report[key] for key in ("manifest", "results", "decision")})
+
+
+def validate_comparison(report, comparison):
+    if (type(report.get("schema_version")) is not int or report["schema_version"] != 1
+            or not isinstance(comparison, dict) or comparison.get("kind") != "comparison"
+            or type(comparison.get("schema_version")) is not int or comparison["schema_version"] != 1
+            or comparison.get("decision") not in ("pass", "fail", "inconclusive")):
+        raise ValueError("Invalid or unsupported comparison")
+    if (not report.get("evaluation_id") or comparison.get("candidate_evaluation") != report["evaluation_id"]
+            or not isinstance(report.get("manifest"), dict)
+            or report["manifest"].get("id") != report["evaluation_id"]
+            or report["manifest"].get("run_id") != report.get("run_id")
+            or comparison.get("candidate_digest") != evaluation_digest(report)):
+        raise ValueError("Saved comparison does not match the candidate evaluation")
+    baseline = comparison.get("baseline_evaluation")
+    if (not baseline or not comparison.get("baseline_digest")
+            or "baseline_evaluation_id" in report and baseline != report["baseline_evaluation_id"]):
+        raise ValueError("Saved comparison does not match the baseline evaluation")
+    if comparison.get("digest") != content_digest({k: v for k, v in comparison.items() if k != "digest"}):
+        raise ValueError("Saved comparison is missing its digest or has changed")
+
+
 def compare_saved(baseline_dir, candidate_dir, *, baseline_id=None, candidate_id=None, seed=0, resamples=1000):
     if type(seed) is not int or type(resamples) is not int or not 100 <= resamples <= 10000:
         raise ValueError("Bootstrap seed must be an integer and resamples between 100 and 10000")
@@ -133,14 +160,20 @@ def compare_saved(baseline_dir, candidate_dir, *, baseline_id=None, candidate_id
     # only pairs explicitly inapplicable on both sides.
     expected = len(set(left) | set(right)) - quality["not_applicable"]
     incomplete = bool(additions or removals or mismatched or not quality["paired"] or quality["unavailable"]
+                      or baseline.get("capture_error")
                       or candidate["decision"] == "inconclusive" or baseline["decision"] == "inconclusive")
     decision = "fail" if candidate["decision"] == "fail" or summary["regressions"] else "inconclusive" if incomplete else "pass"
-    return {"schema_version": 1, "kind": "comparison", "decision": decision,
-            "baseline_evaluation": baseline["evaluation_id"], "candidate_evaluation": candidate["evaluation_id"],
-            "added": [{"case_id": k[0], "criterion_id": k[1]} for k in additions],
-            "removed": [{"case_id": k[0], "criterion_id": k[1]} for k in removals], "mismatched": mismatched,
-            "expected_pairs": expected, "graded_pairs": quality["paired"],
-            "pair_coverage": quality["paired"] / expected if expected else None,
-            **summary, "details": pairs,
-            "criteria": {c.id: summarize([p for p in pairs if p["criterion_id"] == c.id]) for c in manifest.spec.criteria},
-            "tags": {t: summarize([p for p in pairs if t in p["tags"]]) for t in sorted({t for p in pairs for t in p["tags"]})}}
+    comparison = {
+        "schema_version": 1, "kind": "comparison", "decision": decision,
+        "baseline_digest": evaluation_digest(baseline), "candidate_digest": evaluation_digest(candidate),
+        "baseline_evaluation": baseline["evaluation_id"], "candidate_evaluation": candidate["evaluation_id"],
+        "added": [{"case_id": k[0], "criterion_id": k[1]} for k in additions],
+        "removed": [{"case_id": k[0], "criterion_id": k[1]} for k in removals], "mismatched": mismatched,
+        "expected_pairs": expected, "graded_pairs": quality["paired"],
+        "pair_coverage": quality["paired"] / expected if expected else None,
+        **summary, "details": pairs,
+        "criteria": {c.id: summarize([p for p in pairs if p["criterion_id"] == c.id]) for c in manifest.spec.criteria},
+        "tags": {t: summarize([p for p in pairs if t in p["tags"]]) for t in sorted({t for p in pairs for t in p["tags"]})},
+    }
+    comparison["digest"] = content_digest(comparison)
+    return comparison

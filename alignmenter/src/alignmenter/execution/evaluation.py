@@ -45,7 +45,12 @@ from alignmenter.schemas.evaluation import (
     RubricVerdict,
     TrajectoryVerdict,
 )
-from alignmenter.schemas.execution import canonical_json_bytes, content_digest
+from alignmenter.schemas.execution import (
+    ExecutionStatus,
+    RunPhase,
+    canonical_json_bytes,
+    content_digest,
+)
 from alignmenter.schemas.scoring import FaithfulnessVerdict
 from alignmenter.storage.evaluations import BudgetBlocked, EvaluationStore
 from alignmenter.storage.runs import RunStore
@@ -136,6 +141,19 @@ def _make_input(turn, observed, history, sources, criterion: Criterion, sample: 
                            payload=payload, **(case_identity or {}),
                            tags=tuple(t for t in tags if isinstance(t, str)) if isinstance(tags, list) else (),
                            persona_ids=(persona,) if isinstance(persona, str) and persona else ())
+
+
+def engine_revision(spec: EvaluationSpec) -> str:
+    return "evaluators-v3" if spec.scope == "trajectory" else "evaluators-v2"
+
+
+def _incomplete_capture(store):
+    state = store.summary().run
+    if state.phase == RunPhase.CAPTURE and state.status not in {
+        ExecutionStatus.CAPTURED, ExecutionStatus.SUCCEEDED,
+    }:
+        return state
+    return None
 
 
 def plan_evaluation(store: RunStore, spec: EvaluationSpec) -> list[EvaluationInput]:
@@ -270,14 +288,21 @@ def evaluate_saved(
         inputs = plan_evaluation(store, spec)
         input_digest = content_digest([i.model_dump(mode="json") for i in inputs])
         package_version = version("alignmenter")
-        identity = content_digest({"spec": spec.model_dump(mode="json"),
-                                   "judge": contract.model_dump(mode="json") if contract is not None else None,
-                                   "inputs": input_digest, "engine": "evaluators-v2",
-                                   "evaluators": [e.model_dump(mode="json") for e in descriptors],
-                                   "package_version": package_version})
+        incomplete = _incomplete_capture(store)
+        identity = {
+            "spec": spec.model_dump(mode="json"),
+            "judge": contract.model_dump(mode="json") if contract is not None else None,
+            "inputs": input_digest, "engine": engine_revision(spec),
+            "evaluators": [e.model_dump(mode="json") for e in descriptors],
+            "package_version": package_version,
+        }
+        # Finalizing a transcript can change eligibility without changing any answer.
+        if incomplete is not None:
+            identity["incomplete_capture"] = incomplete.model_dump(mode="json")
         manifest = store.initialize(EvaluationManifest(
-            run_id=store.manifest().id, identity=identity, spec=spec, judge=contract,
-            inputs_digest=input_digest, package_version=package_version, engine_revision="evaluators-v2", evaluators=descriptors,
+            run_id=store.manifest().id, identity=content_digest(identity), spec=spec, judge=contract,
+            incomplete_capture=incomplete,
+            inputs_digest=input_digest, package_version=package_version, engine_revision=engine_revision(spec), evaluators=descriptors,
         ), inputs, budget, new_evaluation=new_evaluation)
         for source in judge_cache_sources:
             store.reuse_judge_calls(source)
@@ -398,7 +423,15 @@ def evaluation_summary(run_dir: Path, evaluation_id: UUID | None = None, *, deta
                      for t in sorted({t for i in inputs for t in i.tags})},
             "personas": {p: summarize([i for i in inputs if p in i.persona_ids])
                          for p in sorted({p for i in inputs for p in i.persona_ids})}}
+    incomplete = manifest.incomplete_capture or _incomplete_capture(store)
+    if incomplete is not None:
+        report["capture_error"] = incomplete.failure.exception_type if incomplete.failure else incomplete.status.value
+        if report["decision"] == "pass":
+            report["decision"] = "inconclusive"
     if details:
+        suite = store.manifest().suite
+        if suite and suite["configuration"].get("baseline"):
+            report["baseline_evaluation_id"] = suite["configuration"].get("baseline_evaluation_id")
         request_keys = {content_digest({"request": i.request.model_dump(mode="json"),
                                        "judge": manifest.judge.model_dump(mode="json")})
                         for i in inputs if i.request is not None}
