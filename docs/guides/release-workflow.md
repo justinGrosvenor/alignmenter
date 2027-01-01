@@ -1,6 +1,6 @@
 # Application evaluation and release checks
 
-Alignmenter 0.3 evaluates the commitments your application makes: using available
+Alignmenter evaluates the commitments your application makes: using available
 resources, respecting user constraints, grounding advice in supplied evidence, and
 avoiding dangerous recommendations. Each decision retains the captured answer,
 criterion, evidence, evaluator configuration, and coverage behind it.
@@ -189,7 +189,7 @@ prefix to `dataset.jsonl` and keeps the reference, source lineage, and dataset d
 in a separate `expectations.jsonl`. Targets never receive the expectations file.
 Case identity and split group are preserved. Review the promoted case before adding
 it to a suite; promotion does not automatically change an evaluation configuration.
-JSONL review exchange is supported in 0.3; a hosted UI and CSV editing are deferred.
+Exchange reviews as JSONL files.
 
 ## Inspect and exchange saved work
 

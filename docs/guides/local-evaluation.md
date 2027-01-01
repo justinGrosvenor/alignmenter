@@ -14,13 +14,13 @@ tools, file access and automatic actions. Other client tools have separate permi
 
 ## 1. Rehearse with two invented cases
 
-From the repository root on macOS or Linux, install the checkout into a fresh environment.
+On macOS or Linux, install the package into a fresh environment.
 Use the same terminal for the shell commands below.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e 'alignmenter[mcp]'
+python -m pip install 'alignmenter[mcp]==0.4.0'
 SERVER="$(command -v alignmenter-mcp)"
 umask 077
 WORK="$(mktemp -d)"

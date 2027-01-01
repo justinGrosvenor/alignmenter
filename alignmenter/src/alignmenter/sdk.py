@@ -1,4 +1,4 @@
-"""Public 0.3 SDK: application adapters, frozen evaluations, review, and release checks."""
+"""Public SDK for application adapters, frozen evaluations, review, and release checks."""
 
 from __future__ import annotations
 

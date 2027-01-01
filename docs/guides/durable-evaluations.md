@@ -259,4 +259,4 @@ path; see their [migration notes](grounding-faithfulness.md#metrics-and-migratio
 inspection of older `rubric-v1` evaluations. Remaining work includes adoption by legacy
 `run`, authenticity/safety migration, broader evaluator scopes, qualified judges, budget
 revisions. Saved comparison statistics, offline HTML review, human annotation, and
-CI gates are available in the [0.3 release workflow](release-workflow.md).
+CI gates are available in the [release workflow](release-workflow.md).

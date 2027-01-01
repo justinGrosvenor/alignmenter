@@ -4,7 +4,7 @@
 
 Check whether your assistant meets the commitments of its application: respects
 constraints, uses available resources, supports claims, and avoids dangerous advice.
-Alignmenter 0.3 captures answers once and preserves the evidence behind each outcome.
+Alignmenter captures answers once and preserves the evidence behind each outcome.
 
 ```bash
 python -m pip install alignmenter
@@ -16,6 +16,9 @@ This example runs offline with a local target and a deterministic resource check
 The command prints its run directory and HTML/JSON/Markdown/JUnit artifact paths.
 Exit codes are **0 pass, 2 fail, 3 inconclusive**. Missing work and draft specifications
 cannot produce a green release check.
+
+For a corpus of your own, follow the [local evaluation SOP](guides/local-evaluation.md).
+It covers recorded answers, interactive grading and offline models.
 
 ## Try a failure
 

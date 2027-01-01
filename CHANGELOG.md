@@ -3,7 +3,7 @@
 All notable changes to Alignmenter are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [0.3.9] — Unreleased
+## [0.4.0] — 2027-01-01
 
 - Add [local corpus evaluation](docs/guides/local-evaluation.md), role-scoped
   stdio tools, explicit loopback inference, durable receipts and paired review.
@@ -12,6 +12,8 @@ All notable changes to Alignmenter are documented here. This project adheres to
 - Preserve failed captures and gate identities. Reject stale comparisons.
   Regenerate older comparison payloads before gating. Historical results
   retain their original evaluator versions.
+
+## [0.3.9] — 2026-12-28
 
 - Add optional [offline scorecard details](docs/guides/slack-preview.md) from
   saved evaluations with a bounded v1 aggregate and `slack-preview` command.

@@ -1,6 +1,6 @@
 # Add failure details to a scorecard
 
-Use the **0.3.9 source** for this opt-in interface. Keep the scorecard and its decision.
+Use Alignmenter **0.3.9 or later** for this opt-in interface. Keep the scorecard and its decision.
 Append the fragment under an existing failure or incomplete section only when it
 has content. A complete pass prints nothing, even if the aggregate records an
 improvement. The library never contacts Slack.

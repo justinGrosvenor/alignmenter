@@ -10,7 +10,7 @@ alignmenter --version
 The core supports Python 3.10–3.14 and does not
 require torch or scikit-learn. Durable execution uses a local POSIX coordinator;
 macOS and Linux are supported, while Windows and multi-host/network-filesystem
-coordination are outside the 0.3 support boundary.
+coordination are unsupported.
 
 ## Install from source
 
