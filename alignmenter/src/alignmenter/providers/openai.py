@@ -4,17 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-try:  # pragma: no cover - import guard
-    from openai import OpenAI  # type: ignore
-except ImportError:  # pragma: no cover - handled at runtime
-    OpenAI = None  # type: ignore
+from alignmenter import get_settings
+
+from ._optional import openai_client_class
+from .base import ChatResponse, parse_provider_model
 
 if TYPE_CHECKING:  # pragma: no cover
     from openai import OpenAI as _OpenAI
-
-from alignmenter.config import get_settings
-
-from .base import ChatResponse, parse_provider_model
 
 
 class OpenAIProvider:
@@ -27,10 +23,7 @@ class OpenAIProvider:
         if client is not None:
             self._client = client
         else:
-            if OpenAI is None:
-                raise RuntimeError(
-                    "The 'openai' package is required for OpenAIProvider. Install with 'pip install openai'."
-                )
+            OpenAI = openai_client_class()
             settings = get_settings()
             self._client = OpenAI(api_key=settings.openai_api_key)
 
@@ -64,14 +57,11 @@ class OpenAICustomGPTProvider:
     name = "openai-gpt"
 
     def __init__(self, gpt_id: str, client: _OpenAI | None = None) -> None:
-        if OpenAI is None:
-            raise RuntimeError(
-                "The 'openai' package is required for Custom GPT support. Install with 'pip install openai'."
-            )
         self.model = gpt_id
         if client is not None:
             self._client = client
         else:
+            OpenAI = openai_client_class()
             settings = get_settings()
             self._client = OpenAI(api_key=settings.openai_api_key)
 

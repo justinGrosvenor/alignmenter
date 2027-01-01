@@ -28,8 +28,7 @@ def _make_gateway_judge(model: str, base_url: str):
     works as a judge without a provider-specific SDK. Kept lazy so importing the
     CLI never requires the openai package.
     """
-    from openai import OpenAI
-
+    from alignmenter.providers._optional import MissingExtraError, openai_client_class
     from alignmenter.providers.judges import OpenAIJudge
 
     api_key = os.environ.get("AI_GATEWAY_API_KEY") or os.environ.get("OPENAI_API_KEY")
@@ -37,7 +36,11 @@ def _make_gateway_judge(model: str, base_url: str):
         raise typer.BadParameter(
             "rubric-grade needs AI_GATEWAY_API_KEY (or OPENAI_API_KEY) for the judge model"
         )
-    return OpenAIJudge(model=model, client=OpenAI(base_url=base_url, api_key=api_key))
+    try:
+        client = openai_client_class()(base_url=base_url, api_key=api_key)
+    except MissingExtraError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    return OpenAIJudge(model=model, client=client)
 
 
 def register_rubric_grade_command(app: typer.Typer) -> None:

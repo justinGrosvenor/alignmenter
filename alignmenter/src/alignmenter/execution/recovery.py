@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -15,6 +15,7 @@ from alignmenter.execution.leases import coordinator_lease
 from alignmenter.execution.legacy import capture_transcripts
 from alignmenter.providers.callable import CaptureTarget, recovery_contract
 from alignmenter.schemas.execution import (
+    Attempt,
     ExecutionStatus,
     ExecutionSummary,
     FailureInfo,
@@ -55,9 +56,11 @@ def _check_inputs(store: RunStore, dataset_path: Path | None, persona_path: Path
         raise ResumeError("Persona differs from the frozen run inputs")
 
 
-def _check_saved_capture(store: RunStore) -> None:
+def _check_saved_capture(store: RunStore) -> dict[tuple[Stream, int], list[Attempt]]:
     observations = {(o.stream, o.ordinal): o for o in store.observations()}
-    attempts = {a.id: a for a in store.attempts()}
+    attempts: dict[tuple[Stream, int], list[Attempt]] = defaultdict(list)
+    for attempt in store.attempts():
+        attempts[attempt.stream, attempt.ordinal].append(attempt)
     for target in store.manifest().targets:
         records = store.committed_records(target.stream)
         if list(records) != list(range(len(records))):
@@ -66,14 +69,13 @@ def _check_saved_capture(store: RunStore) -> None:
         for turn in store.plan(target.stream):
             if turn.session_id != session_id:
                 conversation, session_id, unknown_history = [], turn.session_id, False
-            previous = [a for a in attempts.values()
-                        if (a.stream, a.ordinal) == (turn.stream, turn.ordinal)]
-            if previous and (unknown_history or any(
-                a.input_digest != content_digest(conversation) for a in previous
-            )):
-                raise ResumeError("Saved request messages differ from the committed conversation")
-            if previous and len({a.request_id for a in previous}) != 1:
-                raise ResumeError("Retry attempts disagree on request identity")
+            previous = attempts.get((turn.stream, turn.ordinal), ())
+            if previous:
+                digest = content_digest(conversation)
+                if unknown_history or any(a.input_digest != digest for a in previous):
+                    raise ResumeError("Saved request messages differ from the committed conversation")
+                if len({a.request_id for a in previous}) != 1:
+                    raise ResumeError("Retry attempts disagree on request identity")
             record = records.get(turn.ordinal)
             observed = observations.pop((turn.stream, turn.ordinal), None)
             if record is None:
@@ -100,10 +102,9 @@ def _check_saved_capture(store: RunStore) -> None:
                 ):
                     raise ResumeError("Saved transcript disagrees with its observation")
                 if turn.generate:
-                    attempt = attempts.get(observed.attempt_id)
+                    attempt = next((a for a in previous if a.id == observed.attempt_id), None)
                     if (
                         attempt is None or attempt.status != ExecutionStatus.SUCCEEDED
-                        or (attempt.stream, attempt.ordinal) != (turn.stream, turn.ordinal)
                         or record.get("session_id") != turn.session_id
                         or metadata.get("attempt_id") != str(attempt.id)
                         or metadata.get("observation_id") != str(observed.id)
@@ -114,6 +115,7 @@ def _check_saved_capture(store: RunStore) -> None:
             conversation.append({"role": turn.role, "content": record.get("text", "")})
     if observations:
         raise ResumeError("Observation lies outside the frozen plan")
+    return attempts
 
 
 def _preflight(
@@ -127,8 +129,9 @@ def _preflight(
     ):
         raise ResumeError("Incomplete capture has an incompatible run state")
     _check_inputs(store, dataset_path, persona_path)
-    _check_saved_capture(store)
-    manifest, attempts = store.manifest(), store.attempts()
+    attempts = _check_saved_capture(store)
+    attempt_count = sum(map(len, attempts.values()))
+    manifest = store.manifest()
     if set(targets) - {t.stream for t in manifest.targets}:
         raise ResumeError("Supplied target stream is not in the frozen run")
     for frozen in manifest.targets:
@@ -150,7 +153,7 @@ def _preflight(
             raise ResumeError(f"{frozen.stream}: target configuration differs from the frozen run")
         if not pending:
             continue
-        if manifest.max_target_calls is not None and len(attempts) >= manifest.max_target_calls:
+        if manifest.max_target_calls is not None and attempt_count >= manifest.max_target_calls:
             raise ResumeError("Run target call budget exhausted")
         if contract is None or contract.session_state != "stateless":
             raise ResumeError(f"{frozen.stream}: adapter has no supported stateless recovery contract")
@@ -161,7 +164,7 @@ def _preflight(
         if current_version == "unknown" or current_version != manifest.package_version:
             raise ResumeError("Alignmenter package version differs or is unavailable; start a new run")
         for turn in pending:
-            previous = [a for a in attempts if (a.stream, a.ordinal) == (turn.stream, turn.ordinal)]
+            previous = attempts.get((turn.stream, turn.ordinal), ())
             if previous and contract.interrupted_request != "idempotent":
                 raise ResumeError(f"{turn.stream} turn {turn.ordinal}: unfinished request requires idempotent recovery")
             if len(previous) >= contract.max_attempts:

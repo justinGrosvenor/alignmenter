@@ -6,7 +6,7 @@ API key or local model download.
 ## Install and run
 
 ```bash
-pip install alignmenter
+python -m pip install alignmenter
 alignmenter --version
 alignmenter init-suite --out evals/resource-task
 alignmenter run-suite evals/resource-task/suite.yaml --out reports
@@ -27,7 +27,15 @@ ALIGNMENTER_DEMO_VARIANT=bad alignmenter run-suite evals/resource-task/suite.yam
 The example's bad variant requires unavailable equipment and exits 2. This is a
 purposefully engineered failure, not an AI quality benchmark.
 
-Compare the saved run directories printed by the two commands:
+The environment variable applied only to the failed command. Run
+`alignmenter run-suite evals/resource-task/suite.yaml --out reports` again to
+confirm that the original target still passes. To exercise an inconclusive
+decision, change `qualification: reviewed` to `qualification: draft` in the
+example suite and rerun it. The check now exits 3. Restore the original value
+when you finish experimenting.
+
+For a comparison, substitute the first passing and failing `run_dir` values
+for `BASELINE_RUN` and `CANDIDATE_RUN` below.
 
 ```bash
 alignmenter compare BASELINE_RUN CANDIDATE_RUN --out reports/comparison

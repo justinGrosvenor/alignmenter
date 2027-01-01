@@ -162,11 +162,9 @@ they are not silently migrated or reopened. Export their saved transcripts into 
 recorded run when needed. Unknown database versions are rejected. Export/import does
 not claim to preserve the original run's complete attempt history.
 
-Stateful reset/replay, physical-device leases, and portable run migration remain planned.
-[Durable rubric evaluations](durable-evaluations.md) now provide shared judge budgets
-and saved verdicts through a separate evaluation command. Atlas's current device
-adapter has not yet established the session and request-identity guarantees needed
-for automatic recovery. Its captured answers remain available for inspection/export.
+[Durable rubric evaluations](durable-evaluations.md) provide shared judge budgets
+and saved verdicts through a separate evaluation command. If your adapter cannot
+guarantee safe recovery, capture recorded answers for inspection and export.
 
 To evaluate a completed capture with the current scoring pipeline, export it and run
 `alignmenter run --dataset captured.jsonl --persona persona.yaml` without

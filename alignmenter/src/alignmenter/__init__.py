@@ -1,30 +1,43 @@
 """Application alignment evaluation with durable evidence and release workflows."""
 
 import os
+import sys
+from functools import lru_cache
+from typing import TYPE_CHECKING
+
+from ._version import __version__
+
+if TYPE_CHECKING:
+    from .config import Settings
 
 # Hugging Face tokenizers will warn loudly when forked after parallelism is enabled.
 # Default to disabling parallel threads unless the user explicitly overrides it.
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-from ._version import __version__
-from .config import get_settings
-
 __all__ = ["get_settings", "__version__", "app"]
 
 
-class _AppProxy:
-    """Lazily import the Typer app when first accessed."""
+@lru_cache(maxsize=1)
+def get_settings() -> "Settings":
+    from .config import Settings
 
-    def _resolve(self):
-        from .cli import app as cli_app
-
-        return cli_app
-
-    def __call__(self, *args, **kwargs):
-        return self._resolve()(*args, **kwargs)
-
-    def __getattr__(self, item):
-        return getattr(self._resolve(), item)
+    return Settings()
 
 
-app = _AppProxy()
+def __getattr__(name: str):
+    if name == "app":
+        from .cli import app
+
+        return app
+    raise AttributeError(name)
+
+
+def _main() -> None:
+    """Console entry point. Leave all parsing and completion to Typer."""
+    if sys.argv[1:] == ["--version"] and "_ALIGNMENTER_COMPLETE" not in os.environ:
+        print(__version__)
+        return
+
+    from .cli import app
+
+    app()

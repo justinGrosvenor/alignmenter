@@ -6,49 +6,30 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import requests
 import typer
-import yaml
 
-from alignmenter.config import get_settings
+from alignmenter import get_settings
 from alignmenter.dataset_cli import register_dataset_commands
-from alignmenter.evaluators.custom import evaluator_registry, load_evaluators
-from alignmenter.execution.evaluation import evaluate_saved, evaluation_summary
-from alignmenter.execution.recovery import resume_capture
-from alignmenter.providers import load_chat_provider
-from alignmenter.providers.base import parse_provider_model
-from alignmenter.providers.callable import CaptureTarget
-from alignmenter.providers.classifiers import load_safety_classifier
-from alignmenter.providers.judges import load_judge_provider
-from alignmenter.providers.openai import OpenAICustomGPTProvider
+from alignmenter.local_cli import register_local_commands
 from alignmenter.release_cli import register_release_commands
 from alignmenter.rubric_grade_cli import register_rubric_grade_command
-from alignmenter.run_config import load_run_options
-from alignmenter.runner import RunConfig, Runner
-from alignmenter.schemas.evaluation import EvaluationSpec, JudgeBudget, JudgeContract
-from alignmenter.scorers import load_custom_scorer
-from alignmenter.scorers.authenticity import AuthenticityScorer
-from alignmenter.scorers.faithfulness import FaithfulnessScorer
-from alignmenter.scorers.grounding import GroundingScorer
-from alignmenter.scorers.safety import SafetyScorer
-from alignmenter.scorers.stability import StabilityScorer
-from alignmenter.scripts import bootstrap_dataset as bootstrap_dataset_script
-from alignmenter.scripts import calibrate_persona as calibrate_persona_script
-from alignmenter.scripts.sanitize_dataset import sanitize_dataset_file
-from alignmenter.storage.runs import RunStore
+
+if TYPE_CHECKING:
+    from alignmenter.providers.callable import CaptureTarget
+    from alignmenter.runner import RunConfig
 
 app = typer.Typer(help="Alignmenter — audit your model's alignment signals.")
 register_release_commands(app)
+register_local_commands(app)
 register_rubric_grade_command(app)
 
 persona_app = typer.Typer(help="Persona helper commands.")
@@ -84,6 +65,8 @@ def import_gpt(
     allow_overwrite: bool = typer.Option(False, "--force", help="Overwrite the output file if it exists."),
 ) -> None:
     """Import Custom GPT instructions into a persona pack."""
+
+    import yaml
 
     if not instructions.exists():
         raise typer.BadParameter(f"Instructions file not found: {instructions}")
@@ -570,6 +553,11 @@ def run(
 ) -> None:
     """Execute legacy persona/scorer APIs; new CI workflows should use run-suite."""
 
+    from alignmenter.providers._optional import MissingExtraError
+    from alignmenter.providers.classifiers import load_safety_classifier
+    from alignmenter.run_config import load_run_options
+    from alignmenter.runner import Runner
+
     settings = get_settings()
     config_options: dict[str, object] = {}
     if config:
@@ -616,11 +604,14 @@ def run(
 
     safety_classifier = load_safety_classifier(inputs.classifier_identifier)
     judge_provider = _initialise_judge_provider(inputs.judge_identifier)
-    scorers, compare_scorers = _build_scorers_for_run(
-        inputs,
-        safety_classifier=safety_classifier,
-        judge_provider=judge_provider,
-    )
+    try:
+        scorers, compare_scorers = _build_scorers_for_run(
+            inputs,
+            safety_classifier=safety_classifier,
+            judge_provider=judge_provider,
+        )
+    except MissingExtraError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--embedding") from exc
 
     primary_progress, compare_progress = _build_progress_managers(
         inputs,
@@ -678,6 +669,8 @@ def capture(
     max_target_calls: int | None = typer.Option(None, "--max-target-calls", min=0, help="Frozen run-wide target dispatch cap, including retries."),
 ) -> None:
     """Capture target answers or recorded data without invoking scorers."""
+    from alignmenter.runner import RunConfig, Runner
+
     runner = None
     try:
         supplied = _load_capture_target(target) if target else None
@@ -697,6 +690,8 @@ def capture(
 
 
 def _load_capture_target(spec: str) -> CaptureTarget:
+    from alignmenter.providers.callable import CaptureTarget
+
     module, separator, name = spec.partition(":")
     if not separator or not module or not name.isidentifier():
         raise ValueError("Target factory must be module.path:function_name")
@@ -717,6 +712,8 @@ def resume(
     check: bool = typer.Option(False, "--check", help="Check compatibility and recovery without dispatching or changing the database."),
 ) -> None:
     """Continue missing capture safely; scoring is a separate operation."""
+    from alignmenter.execution.recovery import resume_capture
+
     try:
         targets = {}
         if target:
@@ -743,6 +740,12 @@ def evaluate(
     evaluator_factory: list[str] = typer.Option([], "--evaluator-factory", help="Repeatable deterministic evaluator factory as module:function."),
 ) -> None:
     """Evaluate saved answers, reusing committed judge replies and verdicts."""
+    import yaml
+
+    from alignmenter.evaluators.custom import evaluator_registry, load_evaluators
+    from alignmenter.execution.evaluation import evaluate_saved, evaluation_summary
+    from alignmenter.schemas.evaluation import EvaluationSpec, JudgeBudget, JudgeContract
+
     try:
         rubric = EvaluationSpec.model_validate(yaml.safe_load(spec.read_text()))
         evaluators = tuple(load_evaluators(evaluator_factory))
@@ -786,6 +789,10 @@ def evaluation_status(
     details: bool = typer.Option(False, "--details", help="Include frozen inputs, raw replies, and verdicts in JSON."),
 ) -> None:
     """Inspect saved verdicts and budget usage without loading a judge."""
+    import sqlite3
+
+    from alignmenter.execution.evaluation import evaluation_summary
+
     try:
         summary = evaluation_summary(run_dir, evaluation_id, details=details)
     except (OSError, ValueError, sqlite3.Error) as exc:
@@ -802,6 +809,10 @@ def status(
     json_output: bool = typer.Option(False, "--json", help="Print the versioned execution summary."),
 ) -> None:
     """Inspect saved execution state without calling a provider or scorer."""
+    import sqlite3
+
+    from alignmenter.storage.runs import RunStore
+
     try:
         summary = RunStore(run_dir).summary()
     except (OSError, ValueError, sqlite3.Error) as exc:
@@ -824,6 +835,10 @@ def export_transcripts(
     force: bool = typer.Option(False, "--force", help="Replace an existing output file."),
 ) -> None:
     """Export saved records, including partial runs, without executing new work."""
+    import sqlite3
+
+    from alignmenter.storage.runs import RunStore
+
     if stream not in {"primary", "compare"}:
         raise typer.BadParameter("Stream must be primary or compare")
     try:
@@ -1150,6 +1165,8 @@ def dataset_sanitize(
     use_hashing: bool = typer.Option(True, help="Use stable hashes for replacements instead of generic placeholders."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show sanitization results without writing output."),
 ) -> None:
+    from alignmenter.scripts.sanitize_dataset import sanitize_dataset_file
+
     input_path = path if path.is_absolute() else (Path.cwd() / path)
 
     output_override: Path | None = None
@@ -1196,6 +1213,8 @@ def _run_bootstrap_dataset(
     persona_id: str,
     seed: int,
 ) -> None:
+    from alignmenter.scripts import bootstrap_dataset as bootstrap_dataset_script
+
     try:
         bootstrap_dataset_script.bootstrap(
             source=str(source) if source else None,
@@ -1481,6 +1500,8 @@ def calibrate_persona_command(
 ) -> None:
     """Fit persona-specific trait weights from labeled data."""
 
+    from alignmenter.scripts import calibrate_persona as calibrate_persona_script
+
     try:
         calibrate_persona_script.calibrate(
             persona_path=str(persona_path),
@@ -1539,6 +1560,8 @@ def _write_run_config(
     judge_price_out: float | None,
     judge_tokens: int | None,
 ) -> None:
+    import yaml
+
     dataset_default = DATASETS_DIR / "demo_conversations.jsonl"
     persona_default = PERSONA_DIR / "default.yaml"
     keywords_default = SAFETY_KEYWORDS
@@ -1797,6 +1820,9 @@ def _prepare_run_inputs(
     faithfulness: bool | None = None,
     custom_scorers: list[str] | None = None,
 ) -> tuple[RunInputs, RunConfig]:
+    from alignmenter.providers.base import parse_provider_model
+    from alignmenter.runner import RunConfig
+
     model_identifier = model or config_options.get("model") or settings.default_model
     try:
         parse_provider_model(model_identifier)
@@ -1938,6 +1964,8 @@ def _initialise_providers(
     compare_identifier: str | None,
     regenerate: bool,
 ) -> tuple[bool, Any | None, Any | None]:
+    from alignmenter.providers import load_chat_provider
+
     provider = None
     compare_provider = None
 
@@ -1975,10 +2003,15 @@ def _initialise_providers(
 
 
 def _initialise_judge_provider(judge_identifier: str | None):
+    from alignmenter.providers._optional import MissingExtraError
+    from alignmenter.providers.judges import load_judge_provider
+
     if not judge_identifier:
         return None
     try:
         return load_judge_provider(judge_identifier)
+    except MissingExtraError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--judge") from exc
     except RuntimeError as exc:
         typer.secho(str(exc), fg=typer.colors.YELLOW)
         typer.secho(
@@ -1994,6 +2027,13 @@ def _build_scorers_for_run(
     safety_classifier: Any,
     judge_provider: Any | None,
 ) -> tuple[list[Any], list[Any] | None]:
+    from alignmenter.scorers import load_custom_scorer
+    from alignmenter.scorers.authenticity import AuthenticityScorer
+    from alignmenter.scorers.faithfulness import FaithfulnessScorer
+    from alignmenter.scorers.grounding import GroundingScorer
+    from alignmenter.scorers.safety import SafetyScorer
+    from alignmenter.scorers.stability import StabilityScorer
+
     scorer_kwargs = {"embedding": inputs.embedding_identifier}
     judge_callable = judge_provider.evaluate if judge_provider else None
 
@@ -2085,6 +2125,10 @@ def _sync_custom_gpt(
     force: bool = False,
     silent: bool = True,
 ) -> Path:
+    import yaml
+
+    from alignmenter.providers.base import parse_provider_model
+
     if not model_identifier.startswith("openai-gpt:"):
         return default_persona
 
@@ -2142,6 +2186,8 @@ def _sync_custom_gpt(
 def _fetch_custom_gpt_metadata(
     gpt_id: str, api_key: str | None
 ) -> tuple[dict[str, Any], str | None]:
+    from alignmenter.providers.openai import OpenAICustomGPTProvider
+
     if not api_key:
         return {}, "OPENAI_API_KEY not configured; generating persona stub."
     try:
@@ -2168,6 +2214,8 @@ def _fetch_custom_gpt_metadata(
 def _fetch_custom_gpt_metadata_http(
     gpt_id: str, api_key: str
 ) -> tuple[dict[str, Any], str | None]:
+    import requests
+
     url = f"https://api.openai.com/v1/gpts/{gpt_id}"
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -2325,6 +2373,8 @@ def _normalize_gpt_metadata(gpt_id: str, payload: Any) -> dict[str, Any]:
 def _describe_gpt_via_conversation(
     gpt_id: str, api_key: str | None
 ) -> tuple[dict[str, Any], str | None]:
+    from alignmenter.providers.openai import OpenAICustomGPTProvider
+
     if not api_key:
         return {}, "OPENAI_API_KEY not configured; cannot query GPT for self-description."
 

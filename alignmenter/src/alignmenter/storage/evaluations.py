@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from uuid import UUID, uuid4
 
 from alignmenter.schemas.evaluation import (
@@ -23,7 +27,7 @@ from alignmenter.schemas.evaluation import (
 )
 from alignmenter.schemas.execution import RunManifest, content_digest, utc_now
 from alignmenter.schemas.metrics import validate_samples
-from alignmenter.storage.runs import RunStore
+from alignmenter.storage.runs import DATABASE_VERSION, RunStore
 
 EVALUATION_DATABASE_VERSION = 2
 
@@ -44,6 +48,34 @@ def _decode(model, row):
     return model.model_validate(payload)
 
 
+@dataclass
+class _Charges:
+    fresh: int = 0
+    cost: int = 0
+    unknown: int = 0
+    violations: int = 0
+
+    def account(self, call: JudgeCall, delta: int = 1) -> None:
+        if call.status == "cost_bound_exceeded":
+            self.violations += delta
+        if call.reused_from is None:
+            self.fresh += delta
+            charge = call.reserved_cost_micros
+            if call.reply is not None and call.reply.actual_cost_micros is not None:
+                charge = call.reply.actual_cost_micros
+            if charge is None:
+                self.unknown += delta
+            else:
+                self.cost += delta * charge
+
+    @classmethod
+    def from_calls(cls, calls: list[JudgeCall]) -> _Charges:
+        charges = cls()
+        for call in calls:
+            charges.account(call)
+        return charges
+
+
 class EvaluationStore(RunStore):
     """Owns evaluation tables only; capture records and state remain unchanged.
 
@@ -51,6 +83,62 @@ class EvaluationStore(RunStore):
     All mutations are coordinated with the same run lease as capture/resume.
     Budget reservation is also atomic for callers sharing this store directly.
     """
+
+    def __init__(self, run_dir: Path):
+        super().__init__(run_dir)
+        self._write_lock = Lock()
+        self._writer: sqlite3.Connection | None = None
+        self._charges: _Charges | None = None
+
+    def _ledger_connection(self) -> sqlite3.Connection:
+        stat = self.path.stat()
+        identity = (os.getpid(), stat.st_dev, stat.st_ino)
+        if self._writer is not None and self._identity == identity:
+            return self._writer
+        if self._writer is not None:
+            self._close_writer()
+            self._writer = None
+        db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True,
+                             timeout=10, isolation_level=None, check_same_thread=False)
+        self._close_writer = weakref.finalize(self, db.close)
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA synchronous=FULL")
+        self._writer, self._identity = db, identity
+        self._data_version = None
+        return db
+
+    @contextmanager
+    def _ledger_write(self) -> Iterator[sqlite3.Connection]:
+        """Keep one writer for the grading loop, never a transaction across dispatch."""
+        with self._write_lock:
+            db = self._ledger_connection()
+            try:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    # data_version is comparable only on the same connection. Check
+                    # under the write lock so no other commit can race this decision.
+                    version = db.execute("PRAGMA data_version").fetchone()[0]
+                    # A custom trigger can change other rows on our own connection.
+                    if version != self._data_version or db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='trigger' LIMIT 1"
+                    ).fetchone():
+                        self._charges = None
+                        self._data_version = version
+                    run_version = db.execute("PRAGMA user_version").fetchone()[0]
+                    if run_version == 1:
+                        raise ValueError("Version 1 runs are read-only; export transcripts to start a new run")
+                    if run_version != DATABASE_VERSION:
+                        raise ValueError("Unsupported run database version; explicit migration is required")
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='imported_archive'").fetchone():
+                        raise ValueError("Imported archives are read-only; return annotations to the owner or capture a new run")
+                    self._check_schema(db)
+                    yield db
+            except BudgetBlocked:
+                # All budget refusals precede any changes.
+                raise
+            except BaseException:
+                self._charges = None
+                raise
 
     @contextmanager
     def transaction(self, *, write=False) -> Iterator[sqlite3.Connection]:
@@ -172,23 +260,24 @@ class EvaluationStore(RunStore):
         with self.transaction() as db:
             return self._budget_summary(db)
 
-    def _budget_summary(self, db) -> dict:
+    def _budget_summary(self, db, calls: list[JudgeCall] | None = None) -> dict:
         budget = self._budget(db)
-        calls = self._calls(db)
-        fresh = [c for c in calls if c.reused_from is None]
-        actual = [c.reply.actual_cost_micros if c.reply is not None else None for c in fresh]
-        charged = [self._charge(c) for c in fresh]
+        if calls is None:
+            calls = self._calls(db)
+        charges = _Charges.from_calls(calls)
+        actual = [c.reply.actual_cost_micros for c in calls if c.reused_from is None
+                  and c.reply is not None and c.reply.actual_cost_micros is not None]
         capture = RunManifest.model_validate_json(db.execute("SELECT payload FROM manifest").fetchone()[0])
         return {
             "scope": "durable_evaluations",
             "limits": budget.model_dump(mode="json") if budget is not None else None,
-            "reserved_calls": len(fresh),
-            "imported_cache_calls": len(calls) - len(fresh),
+            "reserved_calls": charges.fresh,
+            "imported_cache_calls": len(calls) - charges.fresh,
             "cache_sources": [c.model_dump(mode="json") for c in self._cache_imports(db)],
-            "known_actual_cost_micros": sum(n for n in actual if n is not None),
-            "calls_with_unknown_actual_cost": sum(n is None for n in actual),
-            "accounted_cost_micros": sum(charged) if all(n is not None for n in charged) else None,
-            "cost_bound_violations": sum(c.status == "cost_bound_exceeded" for c in calls),
+            "known_actual_cost_micros": sum(actual),
+            "calls_with_unknown_actual_cost": charges.fresh - len(actual),
+            "accounted_cost_micros": None if charges.unknown else charges.cost,
+            "cost_bound_violations": charges.violations,
             "target": {"scope": "capture_run", "max_calls": capture.max_target_calls,
                        "reserved_calls": db.execute("SELECT count(*) FROM attempts").fetchone()[0],
                        "actual_cost_micros": None},
@@ -274,47 +363,43 @@ class EvaluationStore(RunStore):
             results = [_decode(EvaluationResult, row) for row in db.execute(
                 "SELECT payload,digest FROM evaluation_results WHERE evaluation_id=? ORDER BY rowid",
                 (str(manifest.id),))]
-            return manifest, inputs, results, self._budget_summary(db), self._calls(db)
-
-    @staticmethod
-    def _charge(call):
-        if call.reply is not None and call.reply.actual_cost_micros is not None:
-            return call.reply.actual_cost_micros
-        return call.reserved_cost_micros
+            calls = self._calls(db)
+            return manifest, inputs, results, self._budget_summary(db, calls), calls
 
     def reserve(self, request: JudgeRequest, judge: JudgeContract) -> tuple[JudgeCall, bool]:
         """Return an existing call, or atomically charge and create one new dispatch."""
         key = content_digest({"request": request.model_dump(mode="json"),
                               "judge": judge.model_dump(mode="json")})
-        with self.transaction(write=True) as db:
+        with self._ledger_write() as db:
             row = db.execute("SELECT payload,digest FROM judge_calls WHERE cache_key=?", (key,)).fetchone()
             if row:
                 return _decode(JudgeCall, row), False
             budget = self._budget(db)
             if budget is None:
                 raise BudgetBlocked("Judge budget is not configured")
-            all_calls = self._calls(db)
-            calls = [c for c in all_calls if c.reused_from is None]
-            if len(calls) >= budget.max_calls:
+            if self._charges is None:
+                self._charges = _Charges.from_calls(self._calls(db))
+            charges = self._charges
+            if charges.fresh >= budget.max_calls:
                 raise BudgetBlocked("Run judge call budget exhausted")
-            if any(c.status == "cost_bound_exceeded" for c in all_calls):
+            if charges.violations:
                 raise BudgetBlocked("Judge exceeded a declared cost bound; further dispatch is blocked")
             upper = judge.max_cost_micros_per_call
             if budget.max_cost_micros is not None:
-                charges = [self._charge(c) for c in calls]
-                if upper is None or any(c is None for c in charges):
+                if upper is None or charges.unknown:
                     raise BudgetBlocked("Cannot reserve a judge call with an unknown cost upper bound")
-                if sum(charges) + upper > budget.max_cost_micros:
+                if charges.cost + upper > budget.max_cost_micros:
                     raise BudgetBlocked("Run judge cost budget exhausted")
             call = JudgeCall(cache_key=key, judge=judge, request=request, reserved_cost_micros=upper)
             db.execute("INSERT INTO judge_calls VALUES (?, ?, ?, ?)",
                        (str(call.id), key, *_encode(call)))
             self._event(db, "judge_call_reserved", str(call.id))
+            charges.account(call)
             return call, True
 
     def finish_call(self, call_id: UUID, *, reply: JudgeReply | None = None,
                     exception_type: str | None = None, invalid: bool = False) -> JudgeCall:
-        with self.transaction(write=True) as db:
+        with self._ledger_write() as db:
             row = db.execute("SELECT payload,digest FROM judge_calls WHERE id=?", (str(call_id),)).fetchone()
             if row is None:
                 raise ValueError("Unknown judge call")
@@ -331,12 +416,18 @@ class EvaluationStore(RunStore):
                                              "finished_at": utc_now()})
             db.execute("UPDATE judge_calls SET payload=?,digest=? WHERE id=?", (*_encode(ended), str(call_id)))
             self._event(db, "judge_call_finished", str(call_id))
+            if self._charges is not None:
+                self._charges.account(previous, -1)
+                self._charges.account(ended)
             return ended
 
     def abandon_calls(self) -> None:
         """Caller holds the run lease; never redispatch an abandoned reservation."""
-        with self.transaction(write=True) as db:
-            for call in self._calls(db):
+        with self._ledger_write() as db:
+            calls = self._calls(db)
+            # Abandonment preserves the original charge and never adds a reply.
+            self._charges = _Charges.from_calls(calls)
+            for call in calls:
                 if call.status == "running":
                     ended = JudgeCall.model_validate({**call.model_dump(), "status": "unknown_outcome",
                                                      "exception_type": "AbandonedCoordinator",
@@ -346,7 +437,7 @@ class EvaluationStore(RunStore):
                     self._event(db, "judge_call_abandoned", str(call.id))
 
     def save_result(self, result: EvaluationResult) -> None:
-        with self.transaction(write=True) as db:
+        with self._ledger_write() as db:
             row = db.execute("SELECT payload,digest FROM evaluation_inputs WHERE evaluation_id=? AND key=?",
                              (str(result.evaluation_id), result.input_key)).fetchone()
             if row is None:

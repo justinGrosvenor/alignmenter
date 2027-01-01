@@ -290,3 +290,23 @@ def test_null_group_compares_like_omitted_group(tmp_path):
     comparison = compare_saved(before, after)
     assert comparison["graded_pairs"] == 5
     assert comparison["metrics"]["evaluation.met_rate"]["interval"]["clusters"] == 5
+
+
+@pytest.mark.parametrize("top,nested", [("stop", "length"), (None, "length"), ("length", "stop")])
+def test_either_interruption_blocks_both_graders(tmp_path, top, nested):
+    from alignmenter.rubric_grade import grade_dataset
+
+    from .test_rubric_grade import FakeJudge, _met_if
+
+    rows = [
+        row(0, "user", "q", rubrics=[{"criterion": "ok"}]),
+        {**row(1, "assistant", "partial", finish_reason=nested), "finish_reason": top},
+    ]
+    judge = Judge()
+    flat_judge = FakeJudge(_met_if({"ok"}))
+    flat = grade_dataset(rows, flat_judge).to_dict()
+    report = evaluation_summary(evaluate(tmp_path, rows, judge), details=True)
+    assert not judge.calls and flat_judge.calls == flat["calls"] == report["budget"]["reserved_calls"] == 0
+    assert flat["cases"][0]["reply_status"] == "interrupted"
+    assert report["counts"] == {"missing_capture": 1}
+    assert report["results"][0]["reason"].endswith("interrupted")

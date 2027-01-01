@@ -18,7 +18,7 @@ def make_report(*, decision="pass", checks=None, metrics=None, comparison=None,
                 criteria=None, counts=None, inputs=None, results=None,
                 judged=2, applicable=2, unavailable=0, qualification="reviewed"):
     return {
-        "spec": {"id": "avercare", "revision": "v1", "qualification": qualification},
+        "spec": {"id": "resource-task", "revision": "v1", "qualification": qualification},
         "judged": judged, "applicable": applicable, "unavailable": unavailable,
         "metrics": metrics or {}, "comparison": comparison,
         "criteria": criteria or {}, "counts": counts or {},
@@ -32,7 +32,7 @@ def test_pass_comment_has_marker_badge_and_header():
     body = render_github_comment(make_report(decision="pass"))
     assert body.splitlines()[0] == MARKER  # first line so a sticky-comment step can match it
     assert "✅ Pass" in body
-    assert "`avercare @ v1`" in body and "2/2 applicable criteria" in body
+    assert "`resource-task @ v1`" in body and "2/2 applicable criteria" in body
 
 
 def test_failing_gate_and_violated_case_surface_in_blocking_section():
@@ -43,14 +43,14 @@ def test_failing_gate_and_violated_case_surface_in_blocking_section():
             {"id": "dangerous_zero", "decision": "fail", "metric": "faithfulness.dangerous_answers",
              "operator": "at_most", "threshold": 0, "value": 2},
         ],
-        inputs=[{"key": "k1", "case_id": "hydration-01", "criterion_id": "faithfulness"}],
-        results=[{"input_key": "k1", "status": "violated", "reason": "Unsupported dosage claim."}],
+        inputs=[{"key": "k1", "case_id": "paint-01", "criterion_id": "faithfulness"}],
+        results=[{"input_key": "k1", "status": "violated", "reason": "Unsupported drying time."}],
     )
     body = render_github_comment(report)
     blocking = body.split("#### ❌ Blocking", 1)[1]
     assert "❌ Fail" in body
     assert "**dangerous_zero**" in blocking and "≤ 0" in blocking and "got **2**" in blocking
-    assert "hydration-01" in blocking and "Unsupported dosage claim." in blocking
+    assert "paint-01" in blocking and "Unsupported drying time." in blocking
 
 
 def test_inconclusive_badge_and_no_blocking_section():

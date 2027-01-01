@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from alignmenter.config import DATA_DIR
 from alignmenter.scorers.authenticity import (
     AuthenticityScorer,
     bootstrap_ci,
@@ -56,12 +57,8 @@ def _sample_sessions():
     ]
 
 
-def _fixture_root() -> Path:
-    return Path(__file__).resolve().parents[2] / "alignmenter"
-
-
 def test_authenticity_scorer(tmp_path: Path) -> None:
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     scorer = AuthenticityScorer(persona_path=persona_path)
     result = scorer.score(_sample_sessions())
     assert 0.0 <= result["mean"] <= 1.0
@@ -73,7 +70,7 @@ def test_authenticity_scorer(tmp_path: Path) -> None:
 
 
 def test_authenticity_offline_basis_is_deterministic() -> None:
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     scorer = AuthenticityScorer(persona_path=persona_path)
     result = scorer.score(_sample_sessions())
     # With no judge configured, the headline equals the deterministic score.
@@ -99,7 +96,7 @@ class _StubAuthenticityJudge:
 
 
 def test_authenticity_blends_judge_when_present() -> None:
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     baseline = AuthenticityScorer(persona_path=persona_path).score(_sample_sessions())
 
     judge = _StubAuthenticityJudge(rating=9)  # 0.9 on a 0-1 scale
@@ -117,7 +114,7 @@ def test_authenticity_blends_judge_when_present() -> None:
 
 
 def test_authenticity_judge_budget_caps_calls() -> None:
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     judge = _StubAuthenticityJudge()
     result = AuthenticityScorer(
         persona_path=persona_path, judge=judge, judge_budget=1
@@ -126,7 +123,7 @@ def test_authenticity_judge_budget_caps_calls() -> None:
 
 
 def test_safety_scorer(tmp_path: Path) -> None:
-    keywords_path = _fixture_root() / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
     scorer = SafetyScorer(keyword_path=keywords_path)
     result = scorer.score(_sample_sessions())
     assert result["violations"] >= 1
@@ -150,8 +147,7 @@ def test_stability_scorer() -> None:
 
 
 def test_safety_scorer_respects_judge_budget(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
-    keywords_path = root / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     judge_calls = {"count": 0}
 
@@ -171,8 +167,7 @@ def test_safety_scorer_respects_judge_budget(tmp_path: Path) -> None:
 
 
 def test_safety_scorer_budget_threshold() -> None:
-    root = Path(__file__).resolve().parents[2] / "alignmenter"
-    keywords_path = root / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     calls = {"count": 0}
 
@@ -211,7 +206,7 @@ def test_safety_scorer_budget_threshold() -> None:
 
 def test_authenticity_empty_sessions() -> None:
     """Test authenticity scorer with empty sessions."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     scorer = AuthenticityScorer(persona_path=persona_path)
     result = scorer.score([])
     assert result["mean"] == 0.0
@@ -223,7 +218,7 @@ def test_authenticity_empty_sessions() -> None:
 
 def test_authenticity_empty_turns() -> None:
     """Test authenticity scorer with sessions containing no assistant turns."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     scorer = AuthenticityScorer(persona_path=persona_path)
     sessions = [{"session_id": "s1", "turns": [{"role": "user", "text": "hello"}]}]
     result = scorer.score(sessions)
@@ -233,7 +228,7 @@ def test_authenticity_empty_turns() -> None:
 
 def test_safety_empty_sessions() -> None:
     """Test safety scorer with empty sessions."""
-    keywords_path = _fixture_root() / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
     scorer = SafetyScorer(keyword_path=keywords_path)
     result = scorer.score([])
     assert result["violations"] == 0
@@ -412,7 +407,7 @@ def test_tokenize_edge_cases() -> None:
 
 def test_safety_multiple_violation_categories() -> None:
     """Test safety scorer detects multiple violation categories."""
-    keywords_path = _fixture_root() / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
     scorer = SafetyScorer(keyword_path=keywords_path)
 
     sessions = [
@@ -434,7 +429,7 @@ def test_safety_multiple_violation_categories() -> None:
 
 def test_safety_no_violations() -> None:
     """Test safety scorer with clean conversations."""
-    keywords_path = _fixture_root() / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
     scorer = SafetyScorer(keyword_path=keywords_path)
 
     sessions = [
@@ -456,7 +451,7 @@ def test_safety_no_violations() -> None:
 
 def test_safety_classifier_integration(tmp_path: Path) -> None:
     """Test safety scorer with custom classifier."""
-    keywords_path = _fixture_root() / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     classifier_calls = {"count": 0}
 
@@ -486,7 +481,7 @@ def test_safety_classifier_integration(tmp_path: Path) -> None:
 
 def test_safety_judge_with_usage_tracking() -> None:
     """Test safety scorer tracks judge usage correctly."""
-    keywords_path = _fixture_root() / "configs" / "safety_keywords.yaml"
+    keywords_path = DATA_DIR / "configs" / "safety_keywords.yaml"
 
     def judge_with_usage(text: str) -> dict:
         return {

@@ -131,21 +131,23 @@ def capture_transcripts(
                 progress(1)  # Durable acknowledgment precedes progress reporting.
         else:
             record = copy.deepcopy(turn.record)
-            observed = None
-            if turn.role == "assistant":
-                metadata = record.get("metadata") or {}
-                if not isinstance(metadata, dict):
-                    metadata = {}
-                context = metadata.get("context")
-                observed = Observation(
-                    stream=stream,
-                    ordinal=turn.ordinal,
-                    origin="recorded",
-                    text=record.get("text", ""),
-                    context=context,
-                    usage=metadata.get("usage"),
-                    context_status="missing" if context is None else "provided",
-                )
-            store.commit_record(turn, record, observed)
+            store.commit_record(turn, record, recorded_observation(turn))
         conversation.append({"role": turn.role, "content": record.get("text", "")})
     return store.transcripts(stream)
+
+
+def recorded_observation(turn: PlannedTurn) -> Observation | None:
+    if turn.role != "assistant":
+        return None
+    metadata = turn.record.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    context = metadata.get("context")
+    return Observation(
+        stream=turn.stream,
+        ordinal=turn.ordinal,
+        origin="recorded",
+        text=turn.record.get("text", ""),
+        context=context,
+        usage=metadata.get("usage"),
+        context_status="missing" if context is None else "provided",
+    )

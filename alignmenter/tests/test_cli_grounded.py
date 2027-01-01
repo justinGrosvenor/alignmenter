@@ -8,8 +8,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from alignmenter.cli import app
-
-ROOT = Path(__file__).resolve().parents[1]
+from alignmenter.config import DATA_DIR
 
 
 def test_run_grounding_on_recorded_transcripts(tmp_path: Path) -> None:
@@ -21,11 +20,11 @@ def test_run_grounding_on_recorded_transcripts(tmp_path: Path) -> None:
             "--model",
             "openai:gpt-4o-mini",
             "--dataset",
-            str(ROOT / "datasets" / "grounded_demo.jsonl"),
+            str(DATA_DIR / "datasets" / "grounded_demo.jsonl"),
             "--persona",
-            str(ROOT / "configs" / "persona" / "default.yaml"),
+            str(DATA_DIR / "configs" / "persona" / "default.yaml"),
             "--keywords",
-            str(ROOT / "configs" / "safety_keywords.yaml"),
+            str(DATA_DIR / "configs" / "safety_keywords.yaml"),
             "--out",
             str(tmp_path),
             "--grounding",
@@ -72,11 +71,11 @@ def test_custom_scorer_option_loads_product_scorer(tmp_path: Path) -> None:
                 "--model",
                 "openai:gpt-4o-mini",
                 "--dataset",
-                str(ROOT / "datasets" / "grounded_demo.jsonl"),
+                str(DATA_DIR / "datasets" / "grounded_demo.jsonl"),
                 "--persona",
-                str(ROOT / "configs" / "persona" / "default.yaml"),
+                str(DATA_DIR / "configs" / "persona" / "default.yaml"),
                 "--keywords",
-                str(ROOT / "configs" / "safety_keywords.yaml"),
+                str(DATA_DIR / "configs" / "safety_keywords.yaml"),
                 "--out",
                 str(tmp_path / "out"),
                 "--custom-scorer",

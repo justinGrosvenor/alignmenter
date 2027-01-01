@@ -65,12 +65,13 @@ criteria:
     allow_not_applicable: false
 ```
 
-The first supported scope is **one assistant turn with its saved conversation history**.
+The default scope is **one assistant turn with its saved conversation history**.
 Every planned assistant turn in the selected streams gets a result slot, including an
 answer missing from an interrupted capture. The original dataset's answer is never
 substituted for a missing generated answer. `streams` defaults to `[primary]`; explicitly
 select `[primary, compare]` to evaluate both under the same budget. Decisions cover all
-selected streams; baseline/candidate comparison policies are separate future work.
+selected streams. See [release checks](release-workflow.md) for comparisons
+across runs and [recorded conversations](trajectory.md) for trajectory scope.
 
 Evidence requirements are explicit:
 
@@ -88,7 +89,6 @@ Legacy observations have unknown evidence completeness, so they cannot satisfy
 `complete_context`. Provided context does not establish completeness or relevance.
 This evaluator sends the complete saved context without silently truncating it; an
 endpoint context-limit error remains unavailable work rather than a shortened evaluation.
-Future evidence selection must make its limits explicit.
 
 The judge returns a strict JSON object:
 
@@ -111,10 +111,7 @@ Conversation and retrieval content are marked as untrusted data in the judge pro
 That prompt boundary is not proof of resistance to injection. Product/judge qualification
 against reviewed adversarial and ordinary cases remains required.
 
-An executable [Atlas rubric draft](../plans/fixtures/atlas-rubrics.yaml) covers resource
-constraints, practical task usefulness, and visible source support. It complements the
-[Atlas acceptance design](../plans/alignmenter-next-atlas.md); it is not a reviewed gold
-set or a qualified judge. A draft rubric cannot produce a passing decision, including
+A draft rubric cannot produce a passing decision, including
 in criterion/tag/persona breakdowns. A recorded violation still produces failure.
 `qualification: reviewed` is an explicit owner declaration; the toolkit does not perform
 or independently verify the human qualification process.
@@ -262,4 +259,4 @@ path; see their [migration notes](grounding-faithfulness.md#metrics-and-migratio
 inspection of older `rubric-v1` evaluations. Remaining work includes adoption by legacy
 `run`, authenticity/safety migration, broader evaluator scopes, qualified judges, budget
 revisions. Saved comparison statistics, offline HTML review, human annotation, and
-CI gates are available in the [0.3 release workflow](release-workflow.md).
+CI gates are available in the [release workflow](release-workflow.md).

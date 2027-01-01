@@ -106,13 +106,6 @@ export function Footer() {
             <Link href="https://github.com/justinGrosvenor/alignmenter" className="hover:text-signal transition-colors">
               GitHub
             </Link>
-            <a href="https://findly.tools/alignmenter?utm_source=alignmenter" target="_blank" rel="noopener noreferrer" className="hover:opacity-80 transition-opacity">
-              <img
-                src="https://findly.tools/badges/findly-tools-badge-dark.svg"
-                alt="Featured on findly.tools"
-                width="150"
-              />
-            </a>
           </div>
         </div>
       </div>

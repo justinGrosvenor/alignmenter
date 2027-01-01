@@ -3,14 +3,14 @@
 ## Install the package
 
 ```bash
-pip install alignmenter
+python -m pip install alignmenter
 alignmenter --version
 ```
 
-The 0.3 release reports `0.3.0`. The core supports Python 3.10–3.14 and does not
+The core supports Python 3.10–3.14 and does not
 require torch or scikit-learn. Durable execution uses a local POSIX coordinator;
 macOS and Linux are supported, while Windows and multi-host/network-filesystem
-coordination are outside the 0.3 support boundary.
+coordination are unsupported.
 
 ## Install from source
 
@@ -22,8 +22,9 @@ source .venv/bin/activate
 pip install -e 'alignmenter[test,docs]'
 ```
 
-The package directory is `alignmenter/` inside the repository. Source installation
-also gives you the repository's application fixtures and case studies.
+The package directory is `alignmenter/` inside the repository. Both installation
+methods include the offline resource task and recorded conversation example.
+Use a fresh directory for the [quickstart](quickstart.md).
 
 ## Optional dependencies
 
@@ -31,6 +32,11 @@ Quote bracketed requirements so your shell does not expand them.
 
 | Extra | Purpose |
 | --- | --- |
+| `[mcp]` | Interactive stdio server for the [local evaluation SOP](../guides/local-evaluation.md) |
+| `[openai]` | OpenAI-compatible adapters and gateway rubric grading |
+| `[anthropic]` | Anthropic adapters |
+| `[tokenizer]` | Token estimation with tiktoken |
+| `[compat]` | Restore all three dependencies previously included in the core |
 | `[test]` | Core tests, Ruff, build, and distribution validation without ML extras |
 | `[docs]` | MkDocs and Material documentation builds |
 | `[ml]` | torch, sentence-transformers, and transformers for local embeddings/safety |

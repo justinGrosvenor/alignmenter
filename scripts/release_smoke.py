@@ -45,7 +45,8 @@ def main():
                     and any(isinstance(target, ast.Name) and target.id == "__version__" for target in node.targets))
     assert __version__ == version("alignmenter") == expected
     if options.core_only:
-        assert importlib.util.find_spec("torch") is None
+        for package in ("openai", "anthropic", "tiktoken", "mcp", "torch"):
+            assert importlib.util.find_spec(package) is None, package
         assert importlib.util.find_spec("sklearn") is None
     executable = Path(sys.executable).parent / ("alignmenter.exe" if os.name == "nt" else "alignmenter")
 

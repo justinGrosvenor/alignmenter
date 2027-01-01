@@ -44,12 +44,12 @@ def task_spec(*, qualification="reviewed"):
                           criteria=(Criterion(id="task", revision="v1", evaluator="fixture"),))
 
 
-def evaluated(path, answers=("good", "good"), *, question="Question", evaluator=None, qualification="reviewed", groups=None):
+def evaluated(path, answers=("good", "good"), *, question="Question", evaluator=None, qualification="reviewed", groups=None, tags=None):
     path.mkdir(parents=True)
     records = [r for i, answer in enumerate(answers) for r in (
         {"session_id": f"case-{i}", "role": "user", "text": question},
         {"session_id": f"case-{i}", "case_id": f"case-{i}", "role": "assistant", "text": answer,
-         "tags": ["fixture"], "metadata": {"split_group": groups[i] if groups else f"case-{i}"}},
+         "tags": [tags[i] if tags else "fixture"], "metadata": {"split_group": groups[i] if groups else f"case-{i}"}},
     )]
     run = captured(path, records=records)
     evaluate_saved(run, task_spec(qualification=qualification), evaluators=(evaluator or plugin(),))
@@ -204,3 +204,59 @@ def test_evidence_html_is_escaped_offline_and_read_only(tmp_path):
     assert EvaluationStore(run).path.read_bytes() == before
     with pytest.raises(ValueError, match="already exist"):
         export_evaluation(run, tmp_path / "review")
+
+
+def test_supplied_comparison_must_match_saved_candidate_and_version(tmp_path):
+    baseline = evaluated(tmp_path / "baseline")
+    other = evaluated(tmp_path / "other")
+    candidate = evaluated(tmp_path / "candidate", ("good",))
+    report = evaluation_summary(candidate, details=True)
+    stale = compare_saved(baseline, other)
+    valid = compare_saved(baseline, candidate)
+    out = tmp_path / "out"
+    for invalid in (
+        stale, {**stale, "candidate_evaluation": report["evaluation_id"]},
+        {**valid, "schema_version": True}, {**valid, "schema_version": 2},
+        {**valid, "kind": "evaluation"}, {**valid, "candidate_evaluation": None},
+        {**valid, "baseline_evaluation": None},
+    ):
+        with pytest.raises(ValueError, match="comparison"):
+            gate_report(report, comparison=invalid)
+        with pytest.raises(ValueError, match="comparison"):
+            export_evaluation(candidate, out, comparison=invalid)
+        assert not out.exists()
+    assert export_evaluation(candidate, out, comparison=valid)["gate_report"]["decision"] == "inconclusive"
+
+
+def test_metric_gate_ids_survive_aggregation_and_rendering(tmp_path):
+    run = evaluated(tmp_path / "candidate", tags=("first", "second"))
+    policy = GatePolicy(gates=(
+        MetricGate(id="first_minimum", metric="task.success", tag="first", operator="at_least", threshold=1),
+        MetricGate(id="second_limit", metric="task.success", tag="second", operator="at_most", threshold=0),
+    ))
+    out = tmp_path / "out"
+    export_evaluation(run, out, policy=policy)
+    checks = json.loads((out / "evaluation.json").read_text())["gate_report"]["checks"]
+    assert [(c["id"], c["decision"]) for c in checks[1:]] == [
+        ("first_minimum", "pass"), ("second_limit", "fail")]
+    for name in ("index.html", "summary.md", "comment.md", "junit.xml"):
+        body = (out / name).read_text()
+        assert "first_minimum" in body and "second_limit" in body
+
+
+def test_completed_results_invalidate_comparison_for_same_evaluation(tmp_path):
+    baseline = evaluated(tmp_path / "baseline")
+    run = captured(tmp_path)
+
+    def interrupt(_result):
+        raise RuntimeError("after first result")
+
+    with pytest.raises(RuntimeError, match="first result"):
+        evaluate_saved(run, task_spec(), evaluators=(plugin(),), progress=interrupt)
+    stale = compare_saved(baseline, run)
+    completed = evaluate_saved(run, task_spec(), evaluators=(plugin(),))
+    assert str(completed) == stale["candidate_evaluation"]
+    with pytest.raises(ValueError, match="candidate"):
+        gate_report(evaluation_summary(run, details=True), comparison=stale)
+    with pytest.raises(ValueError, match="candidate"):
+        export_evaluation(run, tmp_path / "out", comparison=stale)

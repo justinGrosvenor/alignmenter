@@ -31,6 +31,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e 'alignmenter[test]'
+      - if: matrix.python-version == '3.12'
+        run: pip install -e 'alignmenter[test,mcp]'
       - run: pytest alignmenter/tests --cov=alignmenter --cov-report=term-missing
   calibration-extra:
     runs-on: ubuntu-latest

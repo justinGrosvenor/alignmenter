@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
+from alignmenter.config import DATA_DIR
 from alignmenter.judges.authenticity_judge import AuthenticityJudge, JudgeAnalysis
 from alignmenter.judges.prompts import format_authenticity_prompt
 
@@ -41,10 +41,6 @@ class MockJudgeProvider:
         return self.mock_response
 
 
-def _fixture_root() -> Path:
-    return Path(__file__).resolve().parents[2] / "alignmenter"
-
-
 def _sample_session_turns() -> list[dict]:
     return [
         {"role": "user", "text": "What's your refund policy?"},
@@ -56,7 +52,7 @@ def _sample_session_turns() -> list[dict]:
 
 def test_authenticity_judge_initialization():
     """Test judge initialization with persona."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_provider = MockJudgeProvider()
     judge = AuthenticityJudge(
         persona_path=persona_path,
@@ -74,7 +70,7 @@ def test_authenticity_judge_initialization():
 
 def test_authenticity_judge_evaluate_session():
     """Test evaluating a session."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_provider = MockJudgeProvider()
     judge = AuthenticityJudge(
         persona_path=persona_path,
@@ -103,7 +99,7 @@ def test_authenticity_judge_evaluate_session():
 
 def test_authenticity_judge_parse_json_response():
     """Test parsing valid JSON response."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_provider = MockJudgeProvider()
     judge = AuthenticityJudge(
         persona_path=persona_path,
@@ -127,7 +123,7 @@ def test_authenticity_judge_parse_json_response():
 
 def test_authenticity_judge_parse_markdown_json():
     """Test parsing JSON wrapped in markdown code blocks."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_response = {
         "score": 0.6,
         "notes": """Here's my analysis:
@@ -162,7 +158,7 @@ Hope this helps!""",
 
 def test_authenticity_judge_invalid_json_fallback():
     """Test fallback when JSON parsing fails."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_response = {
         "score": 0.5,
         "notes": "This is not valid JSON at all, just plain text response.",
@@ -185,7 +181,7 @@ def test_authenticity_judge_invalid_json_fallback():
 
 def test_authenticity_judge_cost_tracking():
     """Test cost tracking across multiple calls."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_provider = MockJudgeProvider()
     judge = AuthenticityJudge(
         persona_path=persona_path,
@@ -211,7 +207,7 @@ def test_authenticity_judge_cost_tracking():
 
 def test_authenticity_judge_exception_handling():
     """Test graceful handling when judge provider fails."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
 
     class FailingProvider:
         name = "failing"
@@ -324,7 +320,7 @@ exemplars:
 
 def test_parse_prose_wrapped_json():
     """Test parsing JSON wrapped in explanatory prose."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
     mock_response = {
         "score": 0.7,
         "notes": """I've analyzed this conversation and here are my findings:
@@ -360,7 +356,7 @@ This assessment reflects the overall brand alignment.""",
 
 def test_real_cost_calculation_with_usage():
     """Test that real costs are calculated from token usage when available."""
-    persona_path = _fixture_root() / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
 
     # Mock response with realistic token counts for gpt-4o-mini
     mock_response = {

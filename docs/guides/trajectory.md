@@ -1,6 +1,6 @@
 # Grade recorded conversations by user turn
 
-Use the **0.3.9** source or a wheel built from it for trajectory v1. Versions through
+Use Alignmenter **0.3.9 or later** for trajectory v1. Versions through
 0.3.8 lack this scope and can cross reply boundaries in the flat rubric grader.
 The default saved `scope: turn` still evaluates each planned assistant slot with
 the original prompt, ordinal citations and budget rules. Old saved runs remain

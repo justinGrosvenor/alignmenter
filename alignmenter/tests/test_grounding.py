@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from alignmenter.config import DATA_DIR
 from alignmenter.runner import RunConfig, Runner, build_scorecards
 from alignmenter.scorers.grounding import GroundingScorer, extract_quantities
 
@@ -90,11 +91,10 @@ def test_turns_without_context_are_ignored() -> None:
 
 
 def test_scorecard_and_threshold_wiring(tmp_path) -> None:
-    root = __import__("pathlib").Path(__file__).resolve().parents[2] / "alignmenter"
     config = RunConfig(
         model="openai:gpt-4o-mini",
-        dataset_path=root / "datasets" / "demo_conversations.jsonl",
-        persona_path=root / "configs" / "persona" / "default.yaml",
+        dataset_path=DATA_DIR / "datasets" / "demo_conversations.jsonl",
+        persona_path=DATA_DIR / "configs" / "persona" / "default.yaml",
         run_id="grounded",
         report_out_dir=tmp_path,
     )

@@ -37,6 +37,10 @@ def verify_run(run_dir):
         raise ValueError("Capture state belongs to a different run")
     if manifest.max_target_calls is not None and sum(summary.attempts.values()) > manifest.max_target_calls:
         raise ValueError("Saved target calls exceed the frozen limit")
+    if "local_run" in tables:
+        from alignmenter.local_run import open_local
+
+        open_local(run_dir).verify()
     if "evaluation_schema" in tables:
         evaluations = EvaluationStore(run_dir)
         for evaluation in evaluations.manifests():

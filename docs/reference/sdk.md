@@ -1,6 +1,14 @@
 # Python SDK
 
-Import the supported 0.3 entry points from `alignmenter.sdk`. Use the execution
+## Local runs
+
+Use `alignmenter.sdk.plan_local(source)` to freeze the expected cases.
+`prepare_local(source, destination, expected=selection, grader="judge-v1")`
+returns a `LocalRun`. Resume with `open_local(destination)`. Use `next_tasks()`
+and `submit(items)` for bounded work, `summary()` for aggregates and `report()`
+for private evidence. See the [local evaluation SOP](../guides/local-evaluation.md).
+
+Import the supported entry points from `alignmenter.sdk`. Use the execution
 services to acquire coordinator leases and preserve transactional boundaries; direct
 storage mutation is a lower-level interface requiring coordinator ownership.
 

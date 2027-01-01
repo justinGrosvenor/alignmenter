@@ -18,3 +18,23 @@ calibration_data/
 
 # Generated docs site (built by docs.yml)
 site/
+
+# Local evaluation workspaces and captured data
+.ruff_cache/
+.alignmenter/
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+/configs/
+/datasets/
+/evals/
+/alignmenter/configs/
+/alignmenter/datasets/
+/alignmenter/evals/
+annotations/
+corpora/
+*.jsonl
+!alignmenter/src/alignmenter/data/datasets/demo_conversations.jsonl
+!alignmenter/src/alignmenter/data/datasets/grounded_demo.jsonl
+!alignmenter/tests/data/mini_cli_dataset.jsonl

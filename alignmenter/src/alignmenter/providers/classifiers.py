@@ -5,12 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import lru_cache
 
-try:  # pragma: no cover - optional import
-    from transformers import pipeline  # type: ignore
-except ImportError:  # pragma: no cover
-    pipeline = None  # type: ignore
-
-
 ClassifierFn = Callable[[str], float]
 
 
@@ -41,7 +35,9 @@ def load_safety_classifier(identifier: str | None) -> ClassifierFn:
 
 @lru_cache(maxsize=1)
 def _load_distilled_roberta() -> ClassifierFn | None:  # pragma: no cover - heavy import
-    if pipeline is None:
+    try:
+        from transformers import pipeline
+    except ImportError:
         return None
     try:
         clf = pipeline("text-classification", model="ProtectAI/distilled-safety-roberta")

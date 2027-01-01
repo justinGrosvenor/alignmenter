@@ -11,6 +11,7 @@ from alignmenter.schemas.execution import (
     Digest,
     JsonObject,
     NonNegativeInt,
+    RunRecord,
     Stream,
     VersionedRecord,
     content_digest,
@@ -182,7 +183,8 @@ class EvaluationManifest(VersionedRecord):
     spec: EvaluationSpec
     judge: JudgeContract | None
     inputs_digest: Digest
-    engine_revision: Literal["rubric-v1", "evaluators-v1", "evaluators-v2"] = "rubric-v1"
+    engine_revision: Literal["rubric-v1", "evaluators-v1", "evaluators-v2", "evaluators-v3"] = "rubric-v1"
+    incomplete_capture: RunRecord | None = None
     evaluators: tuple[EvaluatorDescriptor, ...] = ()
     package_version: str
     created_at: AwareDatetime = Field(default_factory=utc_now)
@@ -191,9 +193,11 @@ class EvaluationManifest(VersionedRecord):
     def judge_matches_evaluators(self):
         if any(c.evaluator in {"rubric", "faithfulness"} for c in self.spec.criteria) != (self.judge is not None):
             raise ValueError("Judged evaluations require a contract; deterministic evaluations omit it")
+        if self.incomplete_capture and self.incomplete_capture.id != self.run_id:
+            raise ValueError("Capture state belongs to a different run")
         if len({e.id for e in self.evaluators}) != len(self.evaluators):
             raise ValueError("Evaluator descriptor IDs must be unique")
-        if self.engine_revision == "evaluators-v2" and {e.id for e in self.evaluators} != {c.evaluator for c in self.spec.criteria}:
+        if self.engine_revision in {"evaluators-v2", "evaluators-v3"} and {e.id for e in self.evaluators} != {c.evaluator for c in self.spec.criteria}:
             raise ValueError("Every evaluator must have a frozen descriptor")
         return self
 

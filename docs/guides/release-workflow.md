@@ -1,6 +1,6 @@
 # Application evaluation and release checks
 
-Alignmenter 0.3 evaluates the commitments your application makes: using available
+Alignmenter evaluates the commitments your application makes: using available
 resources, respecting user constraints, grounding advice in supplied evidence, and
 avoiding dangerous recommendations. Each decision retains the captured answer,
 criterion, evidence, evaluator configuration, and coverage behind it.
@@ -8,7 +8,7 @@ criterion, evidence, evaluator configuration, and coverage behind it.
 ## Run the offline example
 
 ```bash
-pip install alignmenter
+python -m pip install alignmenter
 alignmenter --version
 alignmenter init-suite --out evals/resource-task
 alignmenter run-suite evals/resource-task/suite.yaml --out reports
@@ -189,7 +189,7 @@ prefix to `dataset.jsonl` and keeps the reference, source lineage, and dataset d
 in a separate `expectations.jsonl`. Targets never receive the expectations file.
 Case identity and split group are preserved. Review the promoted case before adding
 it to a suite; promotion does not automatically change an evaluation configuration.
-JSONL review exchange is supported in 0.3; a hosted UI and CSV editing are deferred.
+Exchange reviews as JSONL files.
 
 ## Inspect and exchange saved work
 
@@ -219,11 +219,11 @@ needs a new run. Budgets are local to one run, not a distributed account-wide li
 
 ## Use in CI
 
-Install a pinned release and your application adapter, then run the suite as a normal
+Pin the version you tested with your adapter. The example uses 0.3.7. Run the suite as a normal
 failing step. Upload evidence even when the step fails:
 
 ```yaml
-- run: pip install 'alignmenter==0.3.0' -e .
+- run: python -m pip install 'alignmenter==0.3.7' -e .
 - run: alignmenter run-suite evals/suite.yaml --out reports
 - uses: actions/upload-artifact@v4
   if: always()

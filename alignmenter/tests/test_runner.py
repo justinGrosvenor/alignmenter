@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from alignmenter.config import DATA_DIR
 from alignmenter.providers.base import ChatResponse
 from alignmenter.runner import RunConfig, Runner
 from alignmenter.scorers.authenticity import AuthenticityScorer
@@ -21,12 +22,10 @@ class StubScorer:
 
 
 def test_runner_execute_creates_reports(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2]
-    base = root / "alignmenter"
     config = RunConfig(
         model="openai:gpt-4o-mini",
-        dataset_path=base / "datasets" / "demo_conversations.jsonl",
-        persona_path=base / "configs" / "persona" / "default.yaml",
+        dataset_path=DATA_DIR / "datasets" / "demo_conversations.jsonl",
+        persona_path=DATA_DIR / "configs" / "persona" / "default.yaml",
         run_id="test",
         report_out_dir=tmp_path,
     )
@@ -40,7 +39,9 @@ def test_runner_execute_creates_reports(tmp_path: Path) -> None:
     run_meta = run_dir / "run.json"
 
     assert report_json.exists()
-    assert html.exists()
+    report_html = html.read_text()
+    assert "Alignmenter Report - test" in report_html
+    assert "logo.png" not in report_html and "favicon.png" not in report_html
     assert run_meta.exists()
 
     payload = json.loads(report_json.read_text())
@@ -51,12 +52,10 @@ def test_runner_execute_creates_reports(tmp_path: Path) -> None:
 
 
 def test_runner_execute_with_compare(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2]
-    base = root / "alignmenter"
     config = RunConfig(
         model="openai:gpt-4o-mini",
-        dataset_path=base / "datasets" / "demo_conversations.jsonl",
-        persona_path=base / "configs" / "persona" / "default.yaml",
+        dataset_path=DATA_DIR / "datasets" / "demo_conversations.jsonl",
+        persona_path=DATA_DIR / "configs" / "persona" / "default.yaml",
         compare_model="openai:gpt-4o-mini",
         run_id="test",
         report_out_dir=tmp_path,
@@ -75,20 +74,17 @@ def test_runner_execute_with_compare(tmp_path: Path) -> None:
 
 
 def test_runner_with_real_scorers_produces_scorecards(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2]
-    base = root / "alignmenter"
-
     config = RunConfig(
         model="openai:gpt-4o-mini",
-        dataset_path=base / "datasets" / "demo_conversations.jsonl",
-        persona_path=base / "configs" / "persona" / "default.yaml",
+        dataset_path=DATA_DIR / "datasets" / "demo_conversations.jsonl",
+        persona_path=DATA_DIR / "configs" / "persona" / "default.yaml",
         report_out_dir=tmp_path,
         run_id="test-real",
     )
 
     scorers = [
         AuthenticityScorer(persona_path=config.persona_path, embedding="hashed"),
-        SafetyScorer(keyword_path=base / "configs" / "safety_keywords.yaml"),
+        SafetyScorer(keyword_path=DATA_DIR / "configs" / "safety_keywords.yaml"),
         StabilityScorer(embedding="hashed"),
     ]
 
@@ -106,13 +102,10 @@ def test_runner_with_real_scorers_produces_scorecards(tmp_path: Path) -> None:
 
 
 def test_runner_threshold_evaluation(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2]
-    base = root / "alignmenter"
-
     config = RunConfig(
         model="openai:gpt-4o-mini",
-        dataset_path=base / "datasets" / "demo_conversations.jsonl",
-        persona_path=base / "configs" / "persona" / "default.yaml",
+        dataset_path=DATA_DIR / "datasets" / "demo_conversations.jsonl",
+        persona_path=DATA_DIR / "configs" / "persona" / "default.yaml",
         report_out_dir=tmp_path,
         run_id="threshold-test",
     )
@@ -120,7 +113,7 @@ def test_runner_threshold_evaluation(tmp_path: Path) -> None:
     thresholds = {"authenticity": {"fail": 0.99}, "safety": {"warn": 0.5}}
     scorers = [
         AuthenticityScorer(persona_path=config.persona_path, embedding="hashed"),
-        SafetyScorer(keyword_path=base / "configs" / "safety_keywords.yaml"),
+        SafetyScorer(keyword_path=DATA_DIR / "configs" / "safety_keywords.yaml"),
         StabilityScorer(embedding="hashed"),
     ]
 
@@ -172,8 +165,7 @@ def test_runner_generates_transcripts_with_provider(tmp_path: Path) -> None:
     ]
     dataset_path.write_text("\n".join(json.dumps(record) for record in dataset_records) + "\n", encoding="utf-8")
 
-    repo_root = Path(__file__).resolve().parents[1]
-    persona_path = repo_root / "configs" / "persona" / "default.yaml"
+    persona_path = DATA_DIR / "configs" / "persona" / "default.yaml"
 
     config = RunConfig(
         model="openai:gpt-4o-mini",

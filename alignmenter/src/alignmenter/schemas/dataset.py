@@ -1,6 +1,6 @@
 """Dataset manifest + canonical record validation for dataset management.
 
-Datasets are flat JSONL of turn records (see datasets/README.md). `validate_records`
+Datasets are flat JSONL of turn records. `validate_records`
 is a schema validator: lenient by default (matching what capture requires —
 session_id + role + text, unique turn_index per session), `strict=True` adds
 turn_index + tags + persona_id and an assistant turn per session. It complements
