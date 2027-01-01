@@ -1,6 +1,7 @@
 """Exercise startup in fresh interpreters, including when extras are installed."""
 
 import os
+import re
 import subprocess
 import sys
 from textwrap import dedent
@@ -19,7 +20,8 @@ def _python(source, *args, expected=0, **env):
         timeout=30,
     )
     assert result.returncode == expected, result.stdout + result.stderr
-    return result.stdout + result.stderr
+    # Some terminals keep bold and dim spans inside option names even with NO_COLOR.
+    return re.sub(r"\x1b\[[0-9;]*m", "", result.stdout + result.stderr)
 
 
 def _cli(*args, **kwargs):
